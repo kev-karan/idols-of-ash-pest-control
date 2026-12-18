@@ -22,7 +22,11 @@ var _player_camera: Node3D = null
 var _viewmodel: Node3D = null
 var _hooked_climber_id: int = 0
 
+const HOOK_ACTION: StringName = &"ioa_hook"
+
 var _lmb_consumed_by_weapon: bool = false
+var _hook_suppressed: bool = false
+var _cached_hook_events: Array[InputEvent] = []
 
 var _kick_recover_remaining: float = 0.0
 var _kick_recover_pitch_rate: float = 0.0
@@ -51,6 +55,10 @@ func _ready() -> void:
 	centipede_manager.sync_centipedes()
 
 
+func _exit_tree() -> void:
+	_restore_hook_events()
+
+
 func _on_node_added(node: Node) -> void:
 	if node is CharacterBody3D and "minDecelerationForDamage" in node and "PlayerCamera" in node:
 		_hook_player.call_deferred(node)
@@ -63,6 +71,8 @@ func _input(event: InputEvent) -> void:
 		var key_event: InputEventKey = event
 		if key_event.pressed and not key_event.echo and key_event.physical_keycode == Config.TOGGLE_EQUIP_KEY:
 			if _is_weapon_input_allowed():
+				if not weapon_state.is_equipped and _is_grapple_active():
+					return
 				var equipped: bool = weapon_state.toggle_equip()
 				if is_instance_valid(_viewmodel):
 					_viewmodel.set_equipped(equipped)
@@ -71,6 +81,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					audio_feedback.play_holster()
 				hud_overlay.set_reticle_visible(equipped)
+				_sync_hook_suppression(equipped)
 				get_viewport().set_input_as_handled()
 		return
 
@@ -123,6 +134,8 @@ func _process(delta: float) -> void:
 
 	if is_instance_valid(hud_overlay):
 		hud_overlay.set_reticle_visible(weapon_state.is_equipped and input_allowed)
+
+	_sync_hook_suppression(weapon_state.is_equipped and input_allowed)
 
 
 func _physics_process(_delta: float) -> void:
@@ -255,6 +268,7 @@ func _attach_viewmodel() -> void:
 
 
 func _clear_player_state() -> void:
+	_restore_hook_events()
 	if is_instance_valid(_viewmodel):
 		_viewmodel.queue_free()
 	_viewmodel = null
@@ -302,3 +316,52 @@ func _is_weapon_input_allowed() -> bool:
 		return false
 
 	return true
+
+
+func _is_grapple_active() -> bool:
+	if not is_instance_valid(_climber):
+		return false
+	if _climber.has_method("is_rope_active") and "activeClimberState" in _climber:
+		var active_state: Variant = _climber.get("activeClimberState")
+		if active_state != null and bool(_climber.call("is_rope_active")):
+			return true
+	if "Rope" in _climber:
+		var rope: Variant = _climber.get("Rope")
+		if rope != null and "_claw" in rope:
+			var claw: Variant = rope.get("_claw")
+			if claw is Node3D and is_instance_valid(claw) and claw.visible:
+				return true
+	return false
+
+
+func _suppress_hook_events() -> void:
+	if _hook_suppressed or not InputMap.has_action(HOOK_ACTION):
+		return
+	var current_events: Array[InputEvent] = InputMap.action_get_events(HOOK_ACTION)
+	var cached: Array[InputEvent] = []
+	for ev in current_events:
+		if ev != null:
+			cached.append(ev)
+	if cached.is_empty():
+		return
+	_cached_hook_events = cached
+	InputMap.action_erase_events(HOOK_ACTION)
+	_hook_suppressed = true
+
+
+func _restore_hook_events() -> void:
+	if not _hook_suppressed:
+		return
+	if InputMap.has_action(HOOK_ACTION):
+		for ev in _cached_hook_events:
+			if ev != null and not InputMap.action_has_event(HOOK_ACTION, ev):
+				InputMap.action_add_event(HOOK_ACTION, ev)
+	_cached_hook_events.clear()
+	_hook_suppressed = false
+
+
+func _sync_hook_suppression(should_suppress: bool) -> void:
+	if should_suppress:
+		_suppress_hook_events()
+	else:
+		_restore_hook_events()
