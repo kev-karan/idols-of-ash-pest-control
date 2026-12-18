@@ -29,20 +29,22 @@ func _ready() -> void:
 
 func _init_vfx_resources() -> void:
 	_ash_material = StandardMaterial3D.new()
-	_ash_material.albedo_color = Color(0.48, 0.46, 0.42, 1.0)
-	_ash_material.roughness = 0.96
+	_ash_material.albedo_color = Color(0.24, 0.22, 0.20, 1.0)
+	_ash_material.roughness = 0.98
 	_ash_material.metallic = 0.0
+	_ash_material.metallic_specular = 0.05
 	_ash_material.emission_enabled = true
-	_ash_material.emission = Color(0.28, 0.26, 0.23, 1.0)
-	_ash_material.emission_energy_multiplier = 0.35
+	_ash_material.emission = Color(0.11, 0.10, 0.09, 1.0)
+	_ash_material.emission_energy_multiplier = 0.22
 
 	_ichor_material = StandardMaterial3D.new()
-	_ichor_material.albedo_color = Color(0.32, 0.08, 0.05, 1.0)
-	_ichor_material.roughness = 0.35
+	_ichor_material.albedo_color = Color(0.19, 0.045, 0.03, 1.0)
+	_ichor_material.roughness = 0.55
 	_ichor_material.metallic = 0.1
+	_ichor_material.metallic_specular = 0.15
 	_ichor_material.emission_enabled = true
-	_ichor_material.emission = Color(0.22, 0.05, 0.03, 1.0)
-	_ichor_material.emission_energy_multiplier = 0.45
+	_ichor_material.emission = Color(0.10, 0.025, 0.015, 1.0)
+	_ichor_material.emission_energy_multiplier = 0.25
 
 	_spark_material = StandardMaterial3D.new()
 	_spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -447,7 +449,8 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	# Brief world-space flash illuminating the struck carapace in dark arenas.
 	var impact_light := OmniLight3D.new()
 	impact_light.light_color = Color(0.95, 0.65, 0.32) if is_headshot else Color(0.72, 0.62, 0.50)
-	impact_light.light_energy = 1.6 if is_headshot else 0.55
+	impact_light.light_energy = 1.05 if is_headshot else 0.35
+	impact_light.light_specular = 0.20
 	impact_light.omni_range = 5.0 if is_headshot else 3.5
 	impact_light.shadow_enabled = false
 	impact_light.light_volumetric_fog_energy = 0.25
@@ -651,8 +654,6 @@ func _spawn_ragdoll_corpse(centipede: Node3D, hit_info: Dictionary, is_headshot:
 		joint.exclude_nodes_from_collision = true
 		joint.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, deg_to_rad(85.0))
 		joint.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, deg_to_rad(65.0))
-		joint.set_param(ConeTwistJoint3D.PARAM_BIAS, 0.25)
-		joint.set_param(ConeTwistJoint3D.PARAM_SOFTNESS, 0.85)
 		joint.set_param(ConeTwistJoint3D.PARAM_RELAXATION, 1.0)
 		corpse_root.add_child(joint)
 		joint.global_transform = Transform3D(Basis(axis_x, axis_y, axis_z), (pos_a + pos_b) * 0.5)

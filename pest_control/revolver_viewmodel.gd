@@ -67,11 +67,12 @@ func _build_hierarchy() -> void:
 	_recoil_pivot.add_child(_muzzle_point)
 
 
-func _make_material(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
+func _make_material(color: Color, metallic: float, roughness: float, specular: float = 0.25) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.metallic = metallic
 	mat.roughness = roughness
+	mat.metallic_specular = specular
 	return mat
 
 
@@ -108,11 +109,11 @@ func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: flo
 
 
 func _build_procedural_revolver() -> void:
-	var blued_steel := _make_material(Color(0.16, 0.17, 0.19), 0.78, 0.40)
-	var dark_steel := _make_material(Color(0.10, 0.11, 0.13), 0.84, 0.34)
-	var grip_wood := _make_material(Color(0.18, 0.11, 0.08), 0.0, 0.86)
-	var brass_accent := _make_material(Color(0.68, 0.54, 0.25), 0.86, 0.34)
-	var sight_tip := _make_material(Color(0.76, 0.74, 0.68), 0.2, 0.65)
+	var blued_steel := _make_material(Color(0.14, 0.15, 0.17), 0.30, 0.72, 0.25)
+	var dark_steel := _make_material(Color(0.09, 0.10, 0.11), 0.28, 0.76, 0.22)
+	var grip_wood := _make_material(Color(0.18, 0.11, 0.08), 0.0, 0.90, 0.15)
+	var brass_accent := _make_material(Color(0.55, 0.43, 0.20), 0.38, 0.62, 0.25)
+	var sight_tip := _make_material(Color(0.72, 0.70, 0.64), 0.10, 0.75, 0.20)
 
 	# --- Receiver / Frame ---
 	# Top strap above the cylinder window
@@ -210,7 +211,9 @@ func _build_muzzle_fx() -> void:
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	flash_mat.albedo_color = Color(1.0, 0.64, 0.24, 0.76)
+	flash_mat.vertex_color_use_as_albedo = false
+	flash_mat.albedo_texture = _create_muzzle_flash_texture()
+	flash_mat.albedo_color = Color(1.0, 0.86, 0.58, 0.90)
 
 	var quad_mesh := QuadMesh.new()
 	quad_mesh.size = Vector2(0.095, 0.095)
@@ -230,14 +233,36 @@ func _build_muzzle_fx() -> void:
 	card_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_muzzle_flash.add_child(card_b)
 
-	var core_mesh := BoxMesh.new()
-	core_mesh.size = Vector3(0.018, 0.018, 0.075)
+	var core_quad := QuadMesh.new()
+	core_quad.size = Vector2(0.075, 0.11)
 	var core := MeshInstance3D.new()
-	core.mesh = core_mesh
+	core.mesh = core_quad
 	core.material_override = flash_mat
 	core.position = Vector3(0.0, 0.0, -0.036)
+	core.rotation = Vector3(PI * 0.5, 0.0, PI * 0.25)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_muzzle_flash.add_child(core)
+
+
+func _create_muzzle_flash_texture() -> ImageTexture:
+	var size: int = 64
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var center: float = (float(size) - 1.0) * 0.5
+	var max_r: float = float(size) * 0.46
+	for y in size:
+		for x in size:
+			var dx: float = (float(x) - center) / max_r
+			var dy: float = (float(y) - center) / max_r
+			var dist: float = sqrt(dx * dx + dy * dy)
+			var angle: float = atan2(dy, dx)
+			var radial: float = pow(clampf(1.0 - dist, 0.0, 1.0), 2.1)
+			var star: float = 0.74 + 0.26 * pow(absf(cos(angle * 3.0)), 3.0)
+			var alpha: float = clampf(radial * star, 0.0, 1.0)
+			var core_mix: float = pow(clampf(1.0 - dist * 1.15, 0.0, 1.0), 1.6)
+			var col := Color(1.0, 0.52, 0.16, 1.0).lerp(Color(1.0, 0.90, 0.62, 1.0), core_mix)
+			col.a = alpha
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 # Future v2 hook: swap procedural geometry for an external .glb scene root.
