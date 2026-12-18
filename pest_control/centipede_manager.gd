@@ -29,32 +29,38 @@ func _ready() -> void:
 
 func _init_vfx_resources() -> void:
 	_ash_material = StandardMaterial3D.new()
-	_ash_material.albedo_color = Color(0.16, 0.15, 0.14, 1.0)
+	_ash_material.albedo_color = Color(0.48, 0.46, 0.42, 1.0)
 	_ash_material.roughness = 0.96
 	_ash_material.metallic = 0.0
+	_ash_material.emission_enabled = true
+	_ash_material.emission = Color(0.28, 0.26, 0.23, 1.0)
+	_ash_material.emission_energy_multiplier = 0.35
 
 	_ichor_material = StandardMaterial3D.new()
-	_ichor_material.albedo_color = Color(0.14, 0.04, 0.03, 1.0)
+	_ichor_material.albedo_color = Color(0.32, 0.08, 0.05, 1.0)
 	_ichor_material.roughness = 0.35
 	_ichor_material.metallic = 0.1
+	_ichor_material.emission_enabled = true
+	_ichor_material.emission = Color(0.22, 0.05, 0.03, 1.0)
+	_ichor_material.emission_energy_multiplier = 0.45
 
 	_spark_material = StandardMaterial3D.new()
 	_spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_spark_material.albedo_color = Color(0.85, 0.64, 0.36, 1.0)
+	_spark_material.albedo_color = Color(0.95, 0.70, 0.34, 1.0)
 
 	_ash_mesh = SphereMesh.new()
-	_ash_mesh.radius = 0.09
-	_ash_mesh.height = 0.18
+	_ash_mesh.radius = 0.12
+	_ash_mesh.height = 0.24
 	_ash_mesh.radial_segments = 6
 	_ash_mesh.rings = 4
 	_ash_mesh.material = _ash_material
 
 	_ichor_mesh = BoxMesh.new()
-	_ichor_mesh.size = Vector3(0.08, 0.08, 0.14)
+	_ichor_mesh.size = Vector3(0.11, 0.11, 0.18)
 	_ichor_mesh.material = _ichor_material
 
 	_spark_mesh = BoxMesh.new()
-	_spark_mesh.size = Vector3(0.04, 0.04, 0.12)
+	_spark_mesh.size = Vector3(0.05, 0.05, 0.15)
 	_spark_mesh.material = _spark_material
 
 
@@ -379,23 +385,23 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	var up_ref := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
 	burst_root.global_basis = Basis.looking_at(-normal, up_ref)
 
-	# Dark ash puff
+	# Dark ash puff (subtle self-emission so it reads clearly in dark arenas).
 	var ash := CPUParticles3D.new()
 	ash.emitting = false
 	ash.one_shot = true
 	ash.explosiveness = 0.95
-	ash.amount = 22 if is_headshot else 11
-	ash.lifetime = 0.72 if is_headshot else 0.50
+	ash.amount = 34 if is_headshot else 18
+	ash.lifetime = 0.85 if is_headshot else 0.68
 	ash.mesh = _ash_mesh
 	ash.direction = Vector3(0.0, 0.25, -1.0)
-	ash.spread = 58.0 if is_headshot else 42.0
-	ash.gravity = Vector3(0.0, -9.5, 0.0)
-	ash.initial_velocity_min = 2.6 if is_headshot else 1.8
-	ash.initial_velocity_max = 8.2 if is_headshot else 4.8
-	ash.scale_amount_min = 0.8 if is_headshot else 0.55
-	ash.scale_amount_max = 2.2 if is_headshot else 1.25
-	ash.damping_min = 1.5
-	ash.damping_max = 3.5
+	ash.spread = 72.0 if is_headshot else 54.0
+	ash.gravity = Vector3(0.0, -9.0, 0.0)
+	ash.initial_velocity_min = 3.5 if is_headshot else 2.4
+	ash.initial_velocity_max = 12.0 if is_headshot else 6.8
+	ash.scale_amount_min = 1.1 if is_headshot else 0.9
+	ash.scale_amount_max = 2.8 if is_headshot else 1.85
+	ash.damping_min = 1.4
+	ash.damping_max = 3.2
 	burst_root.add_child(ash)
 	ash.emitting = true
 
@@ -404,41 +410,52 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	ichor.emitting = false
 	ichor.one_shot = true
 	ichor.explosiveness = 0.96
-	ichor.amount = 18 if is_headshot else 6
-	ichor.lifetime = 0.65 if is_headshot else 0.45
+	ichor.amount = 26 if is_headshot else 10
+	ichor.lifetime = 0.82 if is_headshot else 0.62
 	ichor.mesh = _ichor_mesh
 	ichor.direction = Vector3(0.0, 0.35, -1.0)
-	ichor.spread = 65.0 if is_headshot else 48.0
-	ichor.gravity = Vector3(0.0, -16.0, 0.0)
-	ichor.initial_velocity_min = 3.4 if is_headshot else 2.2
-	ichor.initial_velocity_max = 10.5 if is_headshot else 6.0
+	ichor.spread = 78.0 if is_headshot else 58.0
+	ichor.gravity = Vector3(0.0, -15.5, 0.0)
+	ichor.initial_velocity_min = 4.0 if is_headshot else 2.6
+	ichor.initial_velocity_max = 12.0 if is_headshot else 7.4
 	ichor.angular_velocity_min = -10.0
 	ichor.angular_velocity_max = 10.0
-	ichor.scale_amount_min = 0.9 if is_headshot else 0.6
-	ichor.scale_amount_max = 2.4 if is_headshot else 1.15
+	ichor.scale_amount_min = 1.1 if is_headshot else 0.85
+	ichor.scale_amount_max = 2.8 if is_headshot else 1.65
 	burst_root.add_child(ichor)
 	ichor.emitting = true
 
-	# Subtle muted shell-crack spark puff on headshots only.
+	# Warm fracture flecks on headshots only.
 	if is_headshot:
 		var sparks := CPUParticles3D.new()
 		sparks.emitting = false
 		sparks.one_shot = true
 		sparks.explosiveness = 1.0
-		sparks.amount = 8
-		sparks.lifetime = 0.22
+		sparks.amount = 14
+		sparks.lifetime = 0.28
 		sparks.mesh = _spark_mesh
 		sparks.direction = Vector3(0.0, 0.2, -1.0)
-		sparks.spread = 70.0
+		sparks.spread = 75.0
 		sparks.gravity = Vector3(0.0, -12.0, 0.0)
-		sparks.initial_velocity_min = 5.0
-		sparks.initial_velocity_max = 11.0
-		sparks.scale_amount_min = 0.6
-		sparks.scale_amount_max = 1.3
+		sparks.initial_velocity_min = 5.5
+		sparks.initial_velocity_max = 12.5
+		sparks.scale_amount_min = 0.8
+		sparks.scale_amount_max = 1.6
 		burst_root.add_child(sparks)
 		sparks.emitting = true
 
-	var cleanup_timer: SceneTreeTimer = get_tree().create_timer(1.0)
+	# Brief world-space flash illuminating the struck carapace in dark arenas.
+	var impact_light := OmniLight3D.new()
+	impact_light.light_color = Color(0.95, 0.65, 0.32) if is_headshot else Color(0.72, 0.62, 0.50)
+	impact_light.light_energy = 1.6 if is_headshot else 0.55
+	impact_light.omni_range = 5.0 if is_headshot else 3.5
+	impact_light.shadow_enabled = false
+	impact_light.light_volumetric_fog_energy = 0.25
+	burst_root.add_child(impact_light)
+	var light_tw: Tween = impact_light.create_tween()
+	light_tw.tween_property(impact_light, "light_energy", 0.0, 0.095).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+
+	var cleanup_timer: SceneTreeTimer = get_tree().create_timer(1.1)
 	cleanup_timer.timeout.connect(func() -> void:
 		if is_instance_valid(burst_root):
 			burst_root.queue_free()
