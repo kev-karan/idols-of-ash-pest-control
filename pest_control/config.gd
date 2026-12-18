@@ -42,11 +42,12 @@ const MUZZLE_FLASH_DURATION: float = 0.055
 const BODY_KILL_IMPULSE: float = 190.0
 const HEADSHOT_KILL_IMPULSE: float = 310.0
 const ADJACENT_IMPULSE_RATIO: float = 0.28
-const CORPSE_LINEAR_DAMP: float = 0.35
-const CORPSE_ANGULAR_DAMP: float = 2.5
-const CORPSE_SETTLE_SPEED_THRESHOLD: float = 0.18
-const CORPSE_SETTLE_HOLD_SEC: float = 4.0
-const CORPSE_MAX_ACTIVE_SEC: float = 15.0
+const CORPSE_LINEAR_DAMP: float = 0.22
+const CORPSE_ANGULAR_DAMP: float = 1.35
+const CORPSE_SETTLE_SPEED_THRESHOLD: float = 0.12
+const CORPSE_SETTLE_ANGULAR_THRESHOLD: float = 0.20
+const CORPSE_SETTLE_HOLD_SEC: float = 4.5
+const CORPSE_MAX_ACTIVE_SEC: float = 18.0
 const CORPSE_MAX_JOINT_LINK_DIST: float = 8.0
 
 # --- Metadata Keys ---

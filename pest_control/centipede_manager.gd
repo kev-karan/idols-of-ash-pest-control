@@ -244,7 +244,7 @@ func _process_active_corpses(delta: float) -> void:
 			if not is_instance_valid(b):
 				continue
 			valid_body_count += 1
-			if not b.sleeping and b.linear_velocity.length() > Config.CORPSE_SETTLE_SPEED_THRESHOLD:
+			if not b.sleeping and (b.linear_velocity.length() > Config.CORPSE_SETTLE_SPEED_THRESHOLD or b.angular_velocity.length() > Config.CORPSE_SETTLE_ANGULAR_THRESHOLD):
 				all_calm = false
 				break
 
@@ -574,7 +574,7 @@ func _spawn_ragdoll_corpse(centipede: Node3D, hit_info: Dictionary, is_headshot:
 		for child_name in ["Monster_Head", "Monster_Head2"]:
 			var src: Node = head_offset.get_node_or_null(child_name)
 			if src is Node3D and is_instance_valid(src):
-				_clone_visual_subtree(src, head_rb, head_offset.global_transform)
+				_clone_visual_subtree(src, head_rb, head_offset.global_transform, "head")
 		bodies.append(head_rb)
 		source_map.append(head_offset)
 
@@ -606,7 +606,8 @@ func _spawn_ragdoll_corpse(centipede: Node3D, hit_info: Dictionary, is_headshot:
 			for child_name in ["Monster_BodySection_Redesign2", "Monster_Leg", "Monster_Leg2", "Monster_Butt2"]:
 				var src: Node = sec_root.get_node_or_null(child_name)
 				if src is Node3D and is_instance_valid(src):
-					_clone_visual_subtree(src, seg_rb, sec_root.global_transform)
+					var limb_mode: String = "leg" if (child_name == "Monster_Leg" or child_name == "Monster_Leg2") else "none"
+					_clone_visual_subtree(src, seg_rb, sec_root.global_transform, limb_mode)
 			bodies.append(seg_rb)
 			source_map.append(sec_root)
 			seg_idx += 1
@@ -631,10 +632,10 @@ func _spawn_ragdoll_corpse(centipede: Node3D, hit_info: Dictionary, is_headshot:
 		var joint := ConeTwistJoint3D.new()
 		joint.name = "Joint_%d_%d" % [i, i + 1]
 		joint.exclude_nodes_from_collision = true
-		joint.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, deg_to_rad(65.0))
-		joint.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, deg_to_rad(45.0))
-		joint.set_param(ConeTwistJoint3D.PARAM_BIAS, 0.3)
-		joint.set_param(ConeTwistJoint3D.PARAM_SOFTNESS, 0.8)
+		joint.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, deg_to_rad(85.0))
+		joint.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, deg_to_rad(65.0))
+		joint.set_param(ConeTwistJoint3D.PARAM_BIAS, 0.25)
+		joint.set_param(ConeTwistJoint3D.PARAM_SOFTNESS, 0.85)
 		joint.set_param(ConeTwistJoint3D.PARAM_RELAXATION, 1.0)
 		corpse_root.add_child(joint)
 		joint.global_transform = Transform3D(Basis(axis_x, axis_y, axis_z), (pos_a + pos_b) * 0.5)
@@ -702,14 +703,16 @@ func _create_ragdoll_body(body_name: String, mass: float, radius: float) -> Rigi
 	return rb
 
 
-func _clone_visual_subtree(src_node: Node3D, target_rb: RigidBody3D, rb_world_xform: Transform3D) -> void:
+func _clone_visual_subtree(src_node: Node3D, target_rb: RigidBody3D, rb_world_xform: Transform3D, limb_mode: String = "none") -> void:
 	var dup: Node = src_node.duplicate(0)
 	if not (dup is Node3D):
 		dup.free()
 		return
 
-	# Freeze any live Skeleton3D bone poses before stripping modifiers.
-	_copy_skeleton_poses_recursive(src_node, dup)
+	# Preserve live poses on body/head (jaws/eyes), then override outstretched
+	# IK limbs with curled, tucked resting poses like a dead arthropod.
+	if limb_mode != "leg":
+		_copy_skeleton_poses_recursive(src_node, dup)
 
 	# Strip live IK modifiers, audio, areas, colliders, markers, scripts, etc.
 	var to_free: Array[Node] = []
@@ -718,10 +721,64 @@ func _clone_visual_subtree(src_node: Node3D, target_rb: RigidBody3D, rb_world_xf
 		if is_instance_valid(n):
 			n.free()
 
+	if limb_mode == "leg":
+		_curl_leg_skeletons(dup)
+	elif limb_mode == "head":
+		_curl_head_arms(dup)
+
 	if dup is Node3D:
 		dup.top_level = false
 		target_rb.add_child(dup)
-		dup.transform = rb_world_xform.affine_inverse() * src_node.global_transform
+		var base_local: Transform3D = rb_world_xform.affine_inverse() * src_node.global_transform
+		if limb_mode == "leg":
+			base_local.origin.x *= 0.55
+			base_local.origin.y -= randf_range(0.15, 0.35)
+			var curl_scale: float = randf_range(0.68, 0.78)
+			base_local.basis = base_local.basis.scaled(Vector3(curl_scale, curl_scale, curl_scale))
+			base_local.basis = base_local.basis.rotated(Vector3.BACK, randf_range(-0.75, -0.40))
+			base_local.basis = base_local.basis.rotated(Vector3.RIGHT, randf_range(-0.22, 0.22))
+			base_local.basis = base_local.basis.rotated(Vector3.UP, randf_range(-0.22, 0.22))
+		dup.transform = base_local
+
+
+func _curl_leg_skeletons(node: Node) -> void:
+	if node is Skeleton3D:
+		var skel: Skeleton3D = node
+		skel.reset_bone_poses()
+		for b in skel.get_bone_count():
+			var bname: String = skel.get_bone_name(b)
+			var rot: Quaternion = skel.get_bone_pose_rotation(b)
+			if bname == "Leg_Root":
+				var extra := Quaternion.from_euler(Vector3(randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(0.25, 0.55)))
+				skel.set_bone_pose_rotation(b, rot * extra)
+			elif bname == "Leg_Knee":
+				var extra := Quaternion.from_euler(Vector3(randf_range(-0.20, 0.20), 0.0, randf_range(0.65, 1.15)))
+				skel.set_bone_pose_rotation(b, rot * extra)
+			elif bname == "Leg_Toe":
+				var extra := Quaternion.from_euler(Vector3(0.0, 0.0, randf_range(0.40, 0.85)))
+				skel.set_bone_pose_rotation(b, rot * extra)
+	for child in node.get_children():
+		_curl_leg_skeletons(child)
+
+
+func _curl_head_arms(node: Node) -> void:
+	if node is Skeleton3D:
+		var skel: Skeleton3D = node
+		for b in skel.get_bone_count():
+			var bname: String = skel.get_bone_name(b)
+			if bname.begins_with("Arm_"):
+				var rest: Transform3D = skel.get_bone_rest(b)
+				skel.set_bone_pose_position(b, rest.origin)
+				skel.set_bone_pose_scale(b, rest.basis.get_scale())
+				var base_rot: Quaternion = rest.basis.get_rotation_quaternion()
+				if bname.contains("Middle") or bname.contains("End"):
+					var curl := Quaternion.from_euler(Vector3(randf_range(0.35, 0.75), randf_range(-0.25, 0.25), randf_range(-0.35, 0.35)))
+					skel.set_bone_pose_rotation(b, base_rot * curl)
+				else:
+					var droop := Quaternion.from_euler(Vector3(randf_range(0.20, 0.45), randf_range(-0.20, 0.20), randf_range(-0.20, 0.20)))
+					skel.set_bone_pose_rotation(b, base_rot * droop)
+	for child in node.get_children():
+		_curl_head_arms(child)
 
 
 func _copy_skeleton_poses_recursive(src: Node, dst: Node) -> void:
