@@ -1,0 +1,8 @@
+.godot/
+*.log
+*.import
+*.pck
+*.exe
+decompiled/
+.DS_Store
+Thumbs.db
