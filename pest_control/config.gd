@@ -34,8 +34,8 @@ const CAMERA_KICK_RECOVERY_RATIO: float = 0.65
 const CAMERA_KICK_RECOVERY_DURATION: float = 0.13
 
 # --- Muzzle Flash ---
-const MUZZLE_FLASH_ENERGY: float = 4.2
-const MUZZLE_FLASH_RANGE: float = 7.5
+const MUZZLE_FLASH_ENERGY: float = 1.35
+const MUZZLE_FLASH_RANGE: float = 5.5
 const MUZZLE_FLASH_DURATION: float = 0.055
 
 # --- Ragdoll & Persistent Corpse ---

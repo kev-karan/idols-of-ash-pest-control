@@ -8,11 +8,13 @@ extends Node3D
 
 const Config = preload("res://pest_control/config.gd")
 
-const HIP_POS := Vector3(0.145, -0.125, -0.285)
+const VIEWMODEL_SCALE: float = 0.60
+
+const HIP_POS := Vector3(0.145, -0.125, -0.285) * VIEWMODEL_SCALE
 const HIP_ROT := Vector3(0.015, 0.035, 0.0)
-const ADS_POS := Vector3(0.048, -0.092, -0.245)
+const ADS_POS := Vector3(0.048, -0.092, -0.245) * VIEWMODEL_SCALE
 const ADS_ROT := Vector3(0.008, 0.012, 0.0)
-const HOLSTER_OFFSET := Vector3(0.03, -0.26, 0.07)
+const HOLSTER_OFFSET := Vector3(0.03, -0.26, 0.07) * VIEWMODEL_SCALE
 const HOLSTER_ROT := Vector3(-0.78, 0.14, -0.18)
 
 const EQUIP_DURATION := 0.22
@@ -52,6 +54,7 @@ func _ready() -> void:
 func _build_hierarchy() -> void:
 	_recoil_pivot = Node3D.new()
 	_recoil_pivot.name = "RecoilPivot"
+	_recoil_pivot.scale = Vector3.ONE * VIEWMODEL_SCALE
 	add_child(_recoil_pivot)
 
 	_mesh_root = Node3D.new()
@@ -60,7 +63,7 @@ func _build_hierarchy() -> void:
 
 	_muzzle_point = Marker3D.new()
 	_muzzle_point.name = "MuzzlePoint"
-	_muzzle_point.position = Vector3(0.0, 0.026, -0.158)
+	_muzzle_point.position = Vector3(0.0, 0.028, -0.205)
 	_recoil_pivot.add_child(_muzzle_point)
 
 
@@ -188,12 +191,13 @@ func _build_procedural_revolver() -> void:
 func _build_muzzle_fx() -> void:
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.name = "MuzzleLight"
-	_muzzle_light.light_color = Color(1.0, 0.78, 0.44)
+	_muzzle_light.light_color = Color(1.0, 0.60, 0.22)
 	_muzzle_light.light_energy = 0.0
-	_muzzle_light.omni_range = Config.MUZZLE_FLASH_RANGE
+	_muzzle_light.light_specular = 0.22
+	_muzzle_light.omni_range = Config.MUZZLE_FLASH_RANGE / VIEWMODEL_SCALE
 	_muzzle_light.omni_attenuation = 1.6
 	_muzzle_light.shadow_enabled = false
-	_muzzle_light.light_volumetric_fog_energy = 0.35
+	_muzzle_light.light_volumetric_fog_energy = 0.22
 	_muzzle_point.add_child(_muzzle_light)
 
 	_muzzle_flash = Node3D.new()
@@ -206,7 +210,7 @@ func _build_muzzle_fx() -> void:
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	flash_mat.albedo_color = Color(1.0, 0.74, 0.34, 0.88)
+	flash_mat.albedo_color = Color(1.0, 0.64, 0.24, 0.76)
 
 	var quad_mesh := QuadMesh.new()
 	quad_mesh.size = Vector2(0.095, 0.095)
@@ -284,7 +288,7 @@ func play_fire() -> void:
 	# Sharp kick back and muzzle flip up, then weighted settle back to center.
 	_recoil_tween = create_tween()
 	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.018, 0.056), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.018, 0.056) * VIEWMODEL_SCALE, 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.32, randf_range(-0.025, 0.025), roll_sign * 0.055), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 	_recoil_tween.chain().set_parallel(true)
@@ -343,7 +347,7 @@ func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_o
 		cos(_bob_phase * 0.5) * 0.0055 * move_factor * bob_amp + sin(_sway_time * 1.1) * 0.0018 * bob_amp,
 		absf(sin(_bob_phase * 0.5)) * -0.006 * move_factor * bob_amp + cos(_sway_time * 1.7) * 0.0022 * bob_amp,
 		0.0
-	)
+	) * VIEWMODEL_SCALE
 	var rot_offset := Vector3(
 		sin(_sway_time * 1.3) * 0.005 * bob_amp,
 		cos(_sway_time * 0.9) * 0.006 * bob_amp,
