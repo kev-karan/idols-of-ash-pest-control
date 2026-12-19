@@ -53,15 +53,15 @@ const CORPSE_MAX_JOINT_LINK_DIST: float = 8.0
 # --- Ballistic Spread, Stress & Bloom ---
 const BASE_HIP_SPREAD_DEG: float = 1.20
 const MIN_SPREAD_DEG: float = 0.35
-const MAX_SPREAD_DEG: float = 15.0
-const MOVE_SPREAD_MAX_DEG: float = 2.80
+const MAX_SPREAD_DEG: float = 22.0
+const MOVE_SPREAD_MAX_DEG: float = 4.80
 const MOVE_SPREAD_REF_SPEED: float = 8.0  # Climber sprint speed (WalkSpeed 4.0 * 2.0)
 const AIRBORNE_SPREAD_DEG: float = 3.60
 const AIRBORNE_SPEED_SPREAD_MAX_DEG: float = 1.50
 const AIRBORNE_SPEED_REF_MIN: float = 8.0
 const AIRBORNE_SPEED_REF_MAX: float = 28.0
 const AIRBORNE_GRACE_FRAMES: int = 4  # Matches climber last_grounded_frames_ago grace
-const STRESS_SPREAD_MAX_DEG: float = 7.0
+const STRESS_SPREAD_MAX_DEG: float = 10.5
 const STRESS_CURVE_EXPONENT: float = 1.15
 const STRESS_RISE_RATE_MODERATE: float = 0.75  # Gradual wind-up during sustained sprint / mild tension
 const STRESS_RISE_RATE_SPIKE: float = 4.5  # Immediate spike on big falls, close centipedes, or bites
@@ -79,8 +79,8 @@ const THREAT_ATTACK_BONUS: float = 0.35
 const HIGH_DAMAGE_STRESS_MS: int = 3000
 const INJURED_STRESS_FLOOR: float = 0.65
 const GAME_STRESS_WALK_DEADZONE: float = 0.22
-const BLOOM_PER_SHOT_DEG: float = 2.0
-const BLOOM_MAX_DEG: float = 5.5
+const BLOOM_PER_SHOT_DEG: float = 2.4
+const BLOOM_MAX_DEG: float = 6.5
 const BLOOM_RECOVERY_DELAY_SEC: float = 0.10
 const BLOOM_RECOVERY_RATE_DEG: float = 4.2
 const ZOOM_FOV_HIP_DEG: float = 75.0
@@ -98,8 +98,8 @@ const CROSSHAIR_HALO_WIDTH_PX: float = 1.0
 const CROSSHAIR_CALM_COLOR: Color = Color(0.84, 0.81, 0.75, 0.56)
 const CROSSHAIR_STRESS_COLOR: Color = Color(0.82, 0.38, 0.32, 0.66)
 const CROSSHAIR_HALO_COLOR: Color = Color(0.04, 0.04, 0.04, 0.34)
-const CROSSHAIR_STRESS_TINT_START: float = 0.44
-const CROSSHAIR_STRESS_TINT_EXPONENT: float = 1.35
+const CROSSHAIR_STRESS_TINT_START: float = 0.43
+const CROSSHAIR_STRESS_TINT_EXPONENT: float = 0.55
 const CROSSHAIR_MAX_JITTER_PX: float = 2.20
 const CROSSHAIR_RADIUS_BREATH_PX: float = 1.10
 const CROSSHAIR_RADIUS_SMOOTH_SPEED: float = 18.0
@@ -109,12 +109,10 @@ const CROSSHAIR_DRAW_FADE_END: float = 0.95
 
 # --- Viewmodel Stress Sway ---
 const VIEWMODEL_STRESS_SWAY_MULT: float = 3.8
-const VIEWMODEL_STRESS_TREMOR_POS: float = 0.0052
-const VIEWMODEL_STRESS_TREMOR_ROT: float = 0.028
+const VIEWMODEL_STRESS_TREMOR_POS: float = 0.0078
+const VIEWMODEL_STRESS_TREMOR_ROT: float = 0.042
 const VIEWMODEL_STRESS_ADS_DAMP: float = 0.65
-const VIEWMODEL_TREMOR_EXPONENT: float = 1.35
-const VIEWMODEL_HIGH_STRESS_THRESHOLD: float = 0.50
-const VIEWMODEL_HIGH_STRESS_EXTRA_MULT: float = 0.50  # Up to 1.5x total tremor boost at peak stress
+const VIEWMODEL_STRESS_TREMOR_EXPONENT: float = 2.6
 
 # --- Metadata Keys ---
 const META_CENTIPEDE: StringName = &"pest_control_centipede"
