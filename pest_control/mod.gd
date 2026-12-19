@@ -372,20 +372,43 @@ func _compute_centipede_threat() -> float:
 		if bool(centipede.get_meta(Config.META_DEAD, false)):
 			continue
 
-		var d: float = centipede.global_position.distance_to(climber_pos)
+		var head_dist: float = centipede.global_position.distance_to(climber_pos)
 		if "head_offset_node" in centipede:
 			var head_node: Variant = centipede.get("head_offset_node")
 			if head_node is Node3D and is_instance_valid(head_node):
-				d = minf(d, head_node.global_position.distance_to(climber_pos))
+				head_dist = minf(head_dist, head_node.global_position.distance_to(climber_pos))
 
-		var prox: float = clampf(
-			(Config.THREAT_DIST_FAR - d) / maxf(0.1, Config.THREAT_DIST_FAR - Config.THREAT_DIST_NEAR),
+		var head_prox: float = clampf(
+			(Config.THREAT_DIST_FAR - head_dist) / maxf(0.1, Config.THREAT_DIST_FAR - Config.THREAT_DIST_NEAR),
 			0.0,
 			1.0
 		)
-		prox = pow(prox, Config.THREAT_PROX_EXPONENT)
+		head_prox = pow(head_prox, Config.THREAT_PROX_EXPONENT)
 
-		if d < Config.THREAT_AGGRO_MAX_DIST and "_current_state" in centipede:
+		var body_dist: float = INF
+		if "_body_sections" in centipede:
+			var sections: Variant = centipede.get("_body_sections")
+			if sections is Array:
+				for sec in sections:
+					if sec == null or not ("root" in sec):
+						continue
+					var sec_root: Variant = sec.get("root")
+					if sec_root is Node3D and is_instance_valid(sec_root) and sec_root.visible:
+						body_dist = minf(body_dist, sec_root.global_position.distance_to(climber_pos))
+
+		var body_prox: float = 0.0
+		if is_finite(body_dist):
+			body_prox = clampf(
+				(Config.THREAT_BODY_DIST_FAR - body_dist) / maxf(0.1, Config.THREAT_BODY_DIST_FAR - Config.THREAT_BODY_DIST_NEAR),
+				0.0,
+				1.0
+			)
+			body_prox = pow(body_prox, Config.THREAT_PROX_EXPONENT) * Config.THREAT_BODY_WEIGHT
+
+		var prox: float = maxf(head_prox, body_prox)
+		var nearest_dist: float = minf(head_dist, body_dist)
+
+		if nearest_dist < Config.THREAT_AGGRO_MAX_DIST and "_current_state" in centipede:
 			var state_obj: Variant = centipede.get("_current_state")
 			if state_obj is Object:
 				var script_obj: Variant = state_obj.get_script()
@@ -394,7 +417,7 @@ func _compute_centipede_threat() -> float:
 					if state_name.is_empty():
 						state_name = str(script_obj.resource_path)
 					var aggro_weight: float = clampf(
-						(Config.THREAT_AGGRO_MAX_DIST - d) / maxf(0.1, Config.THREAT_AGGRO_MAX_DIST - Config.THREAT_DIST_NEAR),
+						(Config.THREAT_AGGRO_MAX_DIST - nearest_dist) / maxf(0.1, Config.THREAT_AGGRO_MAX_DIST - Config.THREAT_DIST_NEAR),
 						0.0,
 						1.0
 					)
