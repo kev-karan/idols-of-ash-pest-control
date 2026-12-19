@@ -287,7 +287,7 @@ func _freeze_corpse(corpse: Dictionary) -> void:
 	joints.clear()
 
 
-func cast_shot(camera: Camera3D) -> Dictionary:
+func cast_shot(camera: Camera3D, shot_direction: Vector3 = Vector3.ZERO) -> Dictionary:
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return { "hit": false }
 	var world_3d: World3D = camera.get_world_3d()
@@ -296,7 +296,7 @@ func cast_shot(camera: Camera3D) -> Dictionary:
 
 	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
 	var from: Vector3 = camera.global_position
-	var dir: Vector3 = -camera.global_basis.z.normalized()
+	var dir: Vector3 = shot_direction.normalized() if shot_direction.length_squared() > 0.0001 else -camera.global_basis.z.normalized()
 	var to: Vector3 = from + dir * Config.MAX_RANGE
 
 	# Pass 1: World geometry blocker (prevents shooting through walls/ledges).
