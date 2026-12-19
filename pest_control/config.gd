@@ -102,10 +102,13 @@ const CROSSHAIR_DRAW_FADE_START: float = 0.30
 const CROSSHAIR_DRAW_FADE_END: float = 0.95
 
 # --- Viewmodel Stress Sway ---
-const VIEWMODEL_STRESS_SWAY_MULT: float = 2.1
-const VIEWMODEL_STRESS_TREMOR_POS: float = 0.0016
-const VIEWMODEL_STRESS_TREMOR_ROT: float = 0.011
-const VIEWMODEL_STRESS_ADS_DAMP: float = 0.55
+const VIEWMODEL_STRESS_SWAY_MULT: float = 3.8
+const VIEWMODEL_STRESS_TREMOR_POS: float = 0.0052
+const VIEWMODEL_STRESS_TREMOR_ROT: float = 0.028
+const VIEWMODEL_STRESS_ADS_DAMP: float = 0.65
+const VIEWMODEL_TREMOR_EXPONENT: float = 1.35
+const VIEWMODEL_HIGH_STRESS_THRESHOLD: float = 0.50
+const VIEWMODEL_HIGH_STRESS_EXTRA_MULT: float = 0.50  # Up to 1.5x total tremor boost at peak stress
 
 # --- Metadata Keys ---
 const META_CENTIPEDE: StringName = &"pest_control_centipede"

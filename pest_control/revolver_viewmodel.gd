@@ -380,9 +380,17 @@ func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_o
 	var move_factor: float = clampf(horiz_speed / 4.5, 0.0, 1.0) if is_on_floor else 0.15
 	_bob_phase += delta * lerpf(1.4, 8.2, move_factor)
 
-	var stress_curve: float = pow(clampf(stress, 0.0, 1.0), Config.STRESS_CURVE_EXPONENT)
+	var clamped_stress: float = clampf(stress, 0.0, 1.0)
+	var stress_curve: float = pow(clamped_stress, Config.STRESS_CURVE_EXPONENT)
+	var tremor_curve: float = pow(clamped_stress, Config.VIEWMODEL_TREMOR_EXPONENT)
+	var high_stress_t: float = clampf(
+		(clamped_stress - Config.VIEWMODEL_HIGH_STRESS_THRESHOLD) / maxf(0.01, 1.0 - Config.VIEWMODEL_HIGH_STRESS_THRESHOLD),
+		0.0,
+		1.0
+	)
+	var high_stress_boost: float = 1.0 + high_stress_t * Config.VIEWMODEL_HIGH_STRESS_EXTRA_MULT
 	var sway_mult: float = lerpf(1.0, Config.VIEWMODEL_STRESS_SWAY_MULT, stress_curve)
-	var tremor_amp: float = stress_curve * lerpf(1.0, Config.VIEWMODEL_STRESS_ADS_DAMP, _ads_blend)
+	var tremor_amp: float = tremor_curve * high_stress_boost * lerpf(1.0, Config.VIEWMODEL_STRESS_ADS_DAMP, _ads_blend)
 
 	var tremor_pos := Vector3(
 		sin(_tremor_time * 37.0) * 0.6 + sin(_tremor_time * 53.0) * 0.4,
