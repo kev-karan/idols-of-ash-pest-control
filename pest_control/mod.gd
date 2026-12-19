@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 		weapon_state.tick(delta)
 		_update_camera_kick_recovery(delta)
 		if is_instance_valid(_climber) and is_instance_valid(_camera):
-			aim_spread.update(delta, _read_climber_stress(), vel, grounded, _camera.fov)
+			aim_spread.update(delta, _read_climber_fear(), _read_climber_exertion(), vel, grounded, _camera.fov)
 
 	if is_instance_valid(_viewmodel) and is_instance_valid(_climber):
 		var is_zoomed: bool = false
@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			is_zoomed,
 			vel,
 			on_floor,
-			aim_spread.get_smoothed_stress()
+			aim_spread.get_smoothed_fear()
 		)
 
 	if is_instance_valid(hud_overlay):
@@ -165,7 +165,8 @@ func _process(delta: float) -> void:
 					aim_spread.get_smoothed_stress(),
 					aim_spread.get_zoom_factor(),
 					vp_size,
-					target_opacity
+					target_opacity,
+					aim_spread.get_smoothed_fear()
 				)
 
 	_sync_hook_suppression(weapon_state.is_equipped and input_allowed)
@@ -324,7 +325,7 @@ func _clear_player_state() -> void:
 		hud_overlay.reset_reticle()
 
 
-func _read_climber_stress() -> float:
+func _read_climber_fear() -> float:
 	if not is_instance_valid(_climber):
 		return 0.0
 
@@ -338,20 +339,23 @@ func _read_climber_stress() -> float:
 	if "injured_state" in _climber and bool(_climber.get("injured_state")):
 		threat = maxf(threat, Config.INJURED_STRESS_FLOOR)
 
-	var game_excess: float = 0.0
-	if _climber.has_method("get_current_stress_level"):
-		var raw: Variant = _climber.call("get_current_stress_level")
-		if raw is float or raw is int:
-			var value: float = float(raw)
-			if is_finite(value):
-				var clamped_raw: float = clampf(value, 0.0, 1.0)
-				game_excess = clampf(
-					(clamped_raw - Config.GAME_STRESS_WALK_DEADZONE) / maxf(0.01, 1.0 - Config.GAME_STRESS_WALK_DEADZONE),
-					0.0,
-					1.0
-				)
+	return clampf(threat, 0.0, 1.0)
 
-	return clampf(maxf(threat, game_excess), 0.0, 1.0)
+
+func _read_climber_exertion() -> float:
+	if not is_instance_valid(_climber) or not _climber.has_method("get_current_stress_level"):
+		return 0.0
+	var raw: Variant = _climber.call("get_current_stress_level")
+	if raw is float or raw is int:
+		var value: float = float(raw)
+		if is_finite(value):
+			var clamped_raw: float = clampf(value, 0.0, 1.0)
+			return clampf(
+				(clamped_raw - Config.GAME_STRESS_WALK_DEADZONE) / maxf(0.01, 1.0 - Config.GAME_STRESS_WALK_DEADZONE),
+				0.0,
+				1.0
+			)
+	return 0.0
 
 
 func _compute_centipede_threat() -> float:

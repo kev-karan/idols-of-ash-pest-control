@@ -6,6 +6,8 @@ extends RefCounted
 
 const Config = preload("res://pest_control/config.gd")
 
+var smoothed_fear: float = 0.0
+var smoothed_exertion: float = 0.0
 var smoothed_stress: float = 0.0
 var bloom_rad: float = 0.0
 var zoom_factor: float = 0.0
@@ -15,6 +17,8 @@ var _bloom_delay_remaining: float = 0.0
 
 
 func reset() -> void:
+	smoothed_fear = 0.0
+	smoothed_exertion = 0.0
 	smoothed_stress = 0.0
 	bloom_rad = 0.0
 	zoom_factor = 0.0
@@ -28,17 +32,25 @@ func on_shot_fired() -> void:
 	_bloom_delay_remaining = Config.BLOOM_RECOVERY_DELAY_SEC
 
 
-func update(delta: float, raw_stress: float, velocity: Vector3, is_grounded: bool, camera_fov: float) -> void:
+func update(delta: float, raw_fear: float, raw_exertion: float, velocity: Vector3, is_grounded: bool, camera_fov: float) -> void:
 	if delta <= 0.0:
 		return
 
-	var clamped_stress: float = 0.0
-	if is_finite(raw_stress):
-		clamped_stress = clampf(raw_stress, 0.0, 1.0)
+	var clamped_fear: float = 0.0
+	if is_finite(raw_fear):
+		clamped_fear = clampf(raw_fear, 0.0, 1.0)
 
-	var rate: float = Config.STRESS_RISE_RATE if clamped_stress > smoothed_stress else Config.STRESS_DECAY_RATE
-	var blend: float = 1.0 - exp(-rate * delta)
-	smoothed_stress = lerpf(smoothed_stress, clamped_stress, blend)
+	var clamped_exertion: float = 0.0
+	if is_finite(raw_exertion):
+		clamped_exertion = clampf(raw_exertion, 0.0, 1.0)
+
+	var fear_rate: float = Config.STRESS_RISE_RATE if clamped_fear > smoothed_fear else Config.STRESS_DECAY_RATE
+	smoothed_fear = lerpf(smoothed_fear, clamped_fear, 1.0 - exp(-fear_rate * delta))
+
+	var exertion_rate: float = Config.STRESS_RISE_RATE if clamped_exertion > smoothed_exertion else Config.EXERTION_DECAY_RATE
+	smoothed_exertion = lerpf(smoothed_exertion, clamped_exertion, 1.0 - exp(-exertion_rate * delta))
+
+	smoothed_stress = clampf(maxf(smoothed_fear, smoothed_exertion * Config.EXERTION_STRESS_SPREAD_WEIGHT), 0.0, 1.0)
 
 	if _bloom_delay_remaining > 0.0:
 		_bloom_delay_remaining = maxf(0.0, _bloom_delay_remaining - delta)
@@ -84,6 +96,10 @@ func get_spread_rad() -> float:
 
 func get_smoothed_stress() -> float:
 	return smoothed_stress
+
+
+func get_smoothed_fear() -> float:
+	return smoothed_fear
 
 
 func get_zoom_factor() -> float:
