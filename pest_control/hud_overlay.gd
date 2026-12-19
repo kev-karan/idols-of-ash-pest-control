@@ -95,7 +95,7 @@ func reset_reticle() -> void:
 		_shader_mat.set_shader_parameter("opacity", 0.0)
 
 
-func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_factor: float, viewport_size: Vector2, target_opacity: float = 1.0, fear: float = -1.0) -> void:
+func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_factor: float, viewport_size: Vector2, target_opacity: float = 1.0) -> void:
 	if _shader_mat == null or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
 
@@ -119,17 +119,17 @@ func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_
 		_display_radius_px = lerpf(_display_radius_px, target_radius_px, smooth_t)
 
 	_jitter_time += maxf(0.0, delta)
-	var clamped_fear: float = clampf(fear if fear >= 0.0 else stress, 0.0, 1.0)
-	var fear_curve: float = pow(clamped_fear, Config.STRESS_CURVE_EXPONENT)
-	var jitter_amp: float = fear_curve * Config.CROSSHAIR_MAX_JITTER_PX
+	var clamped_stress: float = clampf(stress, 0.0, 1.0)
+	var stress_curve: float = pow(clamped_stress, Config.STRESS_CURVE_EXPONENT)
+	var jitter_amp: float = stress_curve * Config.CROSSHAIR_MAX_JITTER_PX
 	var offset := Vector2(
 		sin(_jitter_time * 19.0) * 0.6 + cos(_jitter_time * 31.0) * 0.4,
 		cos(_jitter_time * 23.0) * 0.6 + sin(_jitter_time * 37.0) * 0.4
 	) * jitter_amp
-	var radius_breath: float = sin(_jitter_time * 11.0) * fear_curve * Config.CROSSHAIR_RADIUS_BREATH_PX
+	var radius_breath: float = sin(_jitter_time * 11.0) * stress_curve * Config.CROSSHAIR_RADIUS_BREATH_PX
 
 	var tint_t: float = clampf(
-		(clamped_fear - Config.CROSSHAIR_STRESS_TINT_START) / maxf(0.01, 1.0 - Config.CROSSHAIR_STRESS_TINT_START),
+		(clamped_stress - Config.CROSSHAIR_STRESS_TINT_START) / maxf(0.01, 1.0 - Config.CROSSHAIR_STRESS_TINT_START),
 		0.0,
 		1.0
 	)
