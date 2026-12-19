@@ -318,14 +318,87 @@ func _clear_player_state() -> void:
 
 
 func _read_climber_stress() -> float:
-	if not is_instance_valid(_climber) or not _climber.has_method("get_current_stress_level"):
+	if not is_instance_valid(_climber):
 		return 0.0
-	var raw: Variant = _climber.call("get_current_stress_level")
-	if raw is float or raw is int:
-		var value: float = float(raw)
-		if is_finite(value):
-			return clampf(value, 0.0, 1.0)
-	return 0.0
+
+	var threat: float = _compute_centipede_threat()
+
+	if "last_high_damage_taken_ms" in _climber:
+		var last_dmg_ms: int = int(_climber.get("last_high_damage_taken_ms"))
+		if last_dmg_ms >= 0 and Time.get_ticks_msec() < last_dmg_ms + Config.HIGH_DAMAGE_STRESS_MS:
+			threat = 1.0
+
+	if "injured_state" in _climber and bool(_climber.get("injured_state")):
+		threat = maxf(threat, Config.INJURED_STRESS_FLOOR)
+
+	var game_excess: float = 0.0
+	if _climber.has_method("get_current_stress_level"):
+		var raw: Variant = _climber.call("get_current_stress_level")
+		if raw is float or raw is int:
+			var value: float = float(raw)
+			if is_finite(value):
+				var clamped_raw: float = clampf(value, 0.0, 1.0)
+				game_excess = clampf(
+					(clamped_raw - Config.GAME_STRESS_WALK_DEADZONE) / maxf(0.01, 1.0 - Config.GAME_STRESS_WALK_DEADZONE),
+					0.0,
+					1.0
+				)
+
+	return clampf(maxf(threat, game_excess), 0.0, 1.0)
+
+
+func _compute_centipede_threat() -> float:
+	if not (_climber is Node3D):
+		return 0.0
+	var game: Node = get_node_or_null("/root/Game")
+	if game == null or not ("centipedes" in game):
+		return 0.0
+	var list: Variant = game.get("centipedes")
+	if not (list is Array):
+		return 0.0
+
+	var climber_pos: Vector3 = _climber.global_position
+	var max_threat: float = 0.0
+	for centipede in list:
+		if not (centipede is Node3D and is_instance_valid(centipede) and centipede.is_inside_tree()):
+			continue
+		if bool(centipede.get_meta(Config.META_DEAD, false)):
+			continue
+
+		var d: float = centipede.global_position.distance_to(climber_pos)
+		if "head_offset_node" in centipede:
+			var head_node: Variant = centipede.get("head_offset_node")
+			if head_node is Node3D and is_instance_valid(head_node):
+				d = minf(d, head_node.global_position.distance_to(climber_pos))
+
+		var prox: float = clampf(
+			(Config.THREAT_DIST_FAR - d) / maxf(0.1, Config.THREAT_DIST_FAR - Config.THREAT_DIST_NEAR),
+			0.0,
+			1.0
+		)
+		prox = pow(prox, Config.THREAT_PROX_EXPONENT)
+
+		if d < Config.THREAT_AGGRO_MAX_DIST and "_current_state" in centipede:
+			var state_obj: Variant = centipede.get("_current_state")
+			if state_obj is Object:
+				var script_obj: Variant = state_obj.get_script()
+				if script_obj is Script:
+					var state_name: String = str(script_obj.get_global_name())
+					if state_name.is_empty():
+						state_name = str(script_obj.resource_path)
+					var aggro_weight: float = clampf(
+						(Config.THREAT_AGGRO_MAX_DIST - d) / maxf(0.1, Config.THREAT_AGGRO_MAX_DIST - Config.THREAT_DIST_NEAR),
+						0.0,
+						1.0
+					)
+					if state_name.contains("attack"):
+						prox = clampf(prox + Config.THREAT_ATTACK_BONUS * aggro_weight, 0.0, 1.0)
+					elif state_name.contains("hunting"):
+						prox = clampf(prox + Config.THREAT_HUNTING_BONUS * aggro_weight, 0.0, 1.0)
+
+		max_threat = maxf(max_threat, prox)
+
+	return max_threat
 
 
 func _is_climber_grounded() -> bool:

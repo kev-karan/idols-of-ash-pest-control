@@ -37,7 +37,8 @@ func update(delta: float, raw_stress: float, velocity: Vector3, is_grounded: boo
 		clamped_stress = clampf(raw_stress, 0.0, 1.0)
 
 	var rate: float = Config.STRESS_RISE_RATE if clamped_stress > smoothed_stress else Config.STRESS_DECAY_RATE
-	smoothed_stress = lerpf(smoothed_stress, clamped_stress, clampf(delta * rate, 0.0, 1.0))
+	var blend: float = 1.0 - exp(-rate * delta)
+	smoothed_stress = lerpf(smoothed_stress, clamped_stress, blend)
 
 	if _bloom_delay_remaining > 0.0:
 		_bloom_delay_remaining = maxf(0.0, _bloom_delay_remaining - delta)
