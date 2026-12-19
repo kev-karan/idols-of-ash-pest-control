@@ -97,6 +97,9 @@ const CROSSHAIR_STRESS_TINT_START: float = 0.55  # Above routine jump/fall noise
 const CROSSHAIR_MAX_JITTER_PX: float = 2.20
 const CROSSHAIR_RADIUS_BREATH_PX: float = 1.10
 const CROSSHAIR_RADIUS_SMOOTH_SPEED: float = 18.0
+const CROSSHAIR_FADE_DURATION_SEC: float = 0.12
+const CROSSHAIR_DRAW_FADE_START: float = 0.30
+const CROSSHAIR_DRAW_FADE_END: float = 0.95
 
 # --- Viewmodel Stress Sway ---
 const VIEWMODEL_STRESS_SWAY_MULT: float = 2.1

@@ -83,7 +83,6 @@ func _input(event: InputEvent) -> void:
 					audio_feedback.play_equip()
 				else:
 					audio_feedback.play_holster()
-				hud_overlay.set_reticle_visible(equipped)
 				_sync_hook_suppression(equipped)
 				get_viewport().set_input_as_handled()
 		return
@@ -148,18 +147,26 @@ func _process(delta: float) -> void:
 		)
 
 	if is_instance_valid(hud_overlay):
-		var show_reticle: bool = weapon_state.is_equipped and input_allowed
-		hud_overlay.set_reticle_visible(show_reticle)
-		if show_reticle and is_instance_valid(_camera):
-			var vp_size: Vector2 = get_viewport().get_visible_rect().size
-			var radius_px: float = aim_spread.compute_radius_px(_camera, vp_size)
-			hud_overlay.update_reticle(
-				delta if not get_tree().paused else 0.0,
-				radius_px,
-				aim_spread.get_smoothed_stress(),
-				aim_spread.get_zoom_factor(),
-				vp_size
+		if not input_allowed:
+			hud_overlay.set_reticle_visible(false)
+		elif is_instance_valid(_camera):
+			var draw_progress: float = float(_viewmodel.get_draw_progress()) if is_instance_valid(_viewmodel) else (1.0 if weapon_state.is_equipped else 0.0)
+			var target_opacity: float = clampf(
+				(draw_progress - Config.CROSSHAIR_DRAW_FADE_START) / maxf(0.01, Config.CROSSHAIR_DRAW_FADE_END - Config.CROSSHAIR_DRAW_FADE_START),
+				0.0,
+				1.0
 			)
+			if target_opacity > 0.0 or hud_overlay.visible:
+				var vp_size: Vector2 = get_viewport().get_visible_rect().size
+				var radius_px: float = aim_spread.compute_radius_px(_camera, vp_size)
+				hud_overlay.update_reticle(
+					delta if not get_tree().paused else 0.0,
+					radius_px,
+					aim_spread.get_smoothed_stress(),
+					aim_spread.get_zoom_factor(),
+					vp_size,
+					target_opacity
+				)
 
 	_sync_hook_suppression(weapon_state.is_equipped and input_allowed)
 

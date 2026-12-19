@@ -18,6 +18,7 @@ uniform float ring_half_width = 0.62;
 uniform float halo_width = 1.0;
 uniform vec4 ring_color : source_color = vec4(0.84, 0.81, 0.75, 0.56);
 uniform vec4 halo_color : source_color = vec4(0.04, 0.04, 0.04, 0.34);
+uniform float opacity = 0.0;
 
 void fragment() {
 	vec2 pixel_pos = UV * viewport_size;
@@ -26,9 +27,9 @@ void fragment() {
 	float target_r = max(1.5, radius_px);
 	float delta_r = abs(dist - target_r);
 	if (delta_r <= ring_half_width) {
-		COLOR = ring_color;
+		COLOR = vec4(ring_color.rgb, ring_color.a * opacity);
 	} else if (delta_r <= ring_half_width + halo_width) {
-		COLOR = halo_color;
+		COLOR = vec4(halo_color.rgb, halo_color.a * opacity);
 	} else {
 		COLOR = vec4(0.0);
 	}
@@ -41,6 +42,7 @@ var _shader_mat: ShaderMaterial
 var _display_radius_px: float = 5.0
 var _has_initialized_radius: bool = false
 var _jitter_time: float = 0.0
+var _opacity: float = 0.0
 
 
 func _ready() -> void:
@@ -70,12 +72,18 @@ func _build_reticle() -> void:
 
 func set_reticle_visible(is_visible: bool) -> void:
 	visible = is_visible
+	if not is_visible:
+		_opacity = 0.0
+		if _shader_mat != null:
+			_shader_mat.set_shader_parameter("opacity", 0.0)
 
 
 func reset_reticle() -> void:
 	_has_initialized_radius = false
 	_display_radius_px = 5.0
 	_jitter_time = 0.0
+	_opacity = 0.0
+	visible = false
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("viewport_size", Vector2(640.0, 360.0))
 		_shader_mat.set_shader_parameter("center_offset_px", Vector2.ZERO)
@@ -84,10 +92,23 @@ func reset_reticle() -> void:
 		_shader_mat.set_shader_parameter("halo_width", Config.CROSSHAIR_HALO_WIDTH_PX)
 		_shader_mat.set_shader_parameter("ring_color", Config.CROSSHAIR_CALM_COLOR)
 		_shader_mat.set_shader_parameter("halo_color", Config.CROSSHAIR_HALO_COLOR)
+		_shader_mat.set_shader_parameter("opacity", 0.0)
 
 
-func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_factor: float, viewport_size: Vector2) -> void:
+func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_factor: float, viewport_size: Vector2, target_opacity: float = 1.0) -> void:
 	if _shader_mat == null or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
+
+	var clamped_target_opacity: float = clampf(target_opacity, 0.0, 1.0)
+	if delta > 0.0:
+		var fade_step: float = delta / maxf(0.01, Config.CROSSHAIR_FADE_DURATION_SEC)
+		_opacity = move_toward(_opacity, clamped_target_opacity, fade_step)
+	else:
+		_opacity = clamped_target_opacity
+
+	visible = _opacity > 0.004
+	if not visible:
+		_shader_mat.set_shader_parameter("opacity", 0.0)
 		return
 
 	if not _has_initialized_radius:
@@ -122,3 +143,4 @@ func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_
 	_shader_mat.set_shader_parameter("halo_width", Config.CROSSHAIR_HALO_WIDTH_PX)
 	_shader_mat.set_shader_parameter("ring_color", ring_col)
 	_shader_mat.set_shader_parameter("halo_color", Config.CROSSHAIR_HALO_COLOR)
+	_shader_mat.set_shader_parameter("opacity", _opacity)

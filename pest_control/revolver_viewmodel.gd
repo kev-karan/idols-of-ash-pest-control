@@ -283,6 +283,10 @@ func replace_visual_mesh(scene_root: Node3D) -> void:
 		_mesh_root.add_child(scene_root)
 
 
+func get_draw_progress() -> float:
+	return _draw_progress
+
+
 func set_equipped(equipped: bool, instant: bool = false) -> void:
 	_is_equipped = equipped
 	if _draw_tween and _draw_tween.is_valid():
