@@ -212,11 +212,12 @@ func _build_muzzle_fx() -> void:
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	flash_mat.vertex_color_use_as_albedo = false
+	flash_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	flash_mat.albedo_texture = _create_muzzle_flash_texture()
-	flash_mat.albedo_color = Color(1.0, 0.86, 0.58, 0.90)
+	flash_mat.albedo_color = Color(1.0, 0.92, 0.76, 0.92)
 
 	var quad_mesh := QuadMesh.new()
-	quad_mesh.size = Vector2(0.095, 0.095)
+	quad_mesh.size = Vector2(0.088, 0.088)
 
 	var card_a := MeshInstance3D.new()
 	card_a.mesh = quad_mesh
@@ -234,7 +235,7 @@ func _build_muzzle_fx() -> void:
 	_muzzle_flash.add_child(card_b)
 
 	var core_quad := QuadMesh.new()
-	core_quad.size = Vector2(0.075, 0.11)
+	core_quad.size = Vector2(0.062, 0.095)
 	var core := MeshInstance3D.new()
 	core.mesh = core_quad
 	core.material_override = flash_mat
@@ -245,23 +246,29 @@ func _build_muzzle_fx() -> void:
 
 
 func _create_muzzle_flash_texture() -> ImageTexture:
-	var size: int = 64
+	# Crisp 24x24 stepped pixel-art asymmetric star burst matching 640x360 visuals.
+	var size: int = 24
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center: float = (float(size) - 1.0) * 0.5
-	var max_r: float = float(size) * 0.46
+	var max_r: float = float(size) * 0.48
 	for y in size:
 		for x in size:
 			var dx: float = (float(x) - center) / max_r
 			var dy: float = (float(y) - center) / max_r
 			var dist: float = sqrt(dx * dx + dy * dy)
 			var angle: float = atan2(dy, dx)
-			var radial: float = pow(clampf(1.0 - dist, 0.0, 1.0), 2.1)
-			var star: float = 0.74 + 0.26 * pow(absf(cos(angle * 3.0)), 3.0)
-			var alpha: float = clampf(radial * star, 0.0, 1.0)
-			var core_mix: float = pow(clampf(1.0 - dist * 1.15, 0.0, 1.0), 1.6)
-			var col := Color(1.0, 0.52, 0.16, 1.0).lerp(Color(1.0, 0.90, 0.62, 1.0), core_mix)
-			col.a = alpha
-			img.set_pixel(x, y, col)
+			var spike_a: float = pow(absf(cos(angle * 2.5 + 0.35)), 5.0)
+			var spike_b: float = pow(absf(cos(angle * 4.0 - 0.60)), 7.0)
+			var rough: float = float((x * 13 + y * 29) % 7) * 0.015 - 0.045
+			var reach: float = 0.24 + 0.52 * spike_a + 0.24 * spike_b + rough
+			if dist < 0.22:
+				img.set_pixel(x, y, Color(1.0, 0.94, 0.72, 1.0))
+			elif dist < reach * 0.58:
+				img.set_pixel(x, y, Color(1.0, 0.68, 0.22, 0.95))
+			elif dist < reach:
+				img.set_pixel(x, y, Color(0.92, 0.34, 0.06, 0.85))
+			else:
+				img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
 	return ImageTexture.create_from_image(img)
 
 

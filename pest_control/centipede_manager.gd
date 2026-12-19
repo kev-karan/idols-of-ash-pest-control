@@ -17,7 +17,7 @@ var _active_corpses: Array[Dictionary] = []
 var _ash_material: StandardMaterial3D
 var _ichor_material: StandardMaterial3D
 var _spark_material: StandardMaterial3D
-var _ash_mesh: SphereMesh
+var _ash_mesh: BoxMesh
 var _ichor_mesh: BoxMesh
 var _spark_mesh: BoxMesh
 
@@ -50,19 +50,16 @@ func _init_vfx_resources() -> void:
 	_spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_spark_material.albedo_color = Color(0.95, 0.70, 0.34, 1.0)
 
-	_ash_mesh = SphereMesh.new()
-	_ash_mesh.radius = 0.12
-	_ash_mesh.height = 0.24
-	_ash_mesh.radial_segments = 6
-	_ash_mesh.rings = 4
+	_ash_mesh = BoxMesh.new()
+	_ash_mesh.size = Vector3(0.055, 0.022, 0.075)
 	_ash_mesh.material = _ash_material
 
 	_ichor_mesh = BoxMesh.new()
-	_ichor_mesh.size = Vector3(0.11, 0.11, 0.18)
+	_ichor_mesh.size = Vector3(0.032, 0.024, 0.095)
 	_ichor_mesh.material = _ichor_material
 
 	_spark_mesh = BoxMesh.new()
-	_spark_mesh.size = Vector3(0.05, 0.05, 0.15)
+	_spark_mesh.size = Vector3(0.018, 0.018, 0.11)
 	_spark_mesh.material = _spark_material
 
 
@@ -387,62 +384,68 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	var up_ref := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
 	burst_root.global_basis = Basis.looking_at(-normal, up_ref)
 
-	# Dark ash puff (subtle self-emission so it reads clearly in dark arenas).
+	# Angular dark ash / chitin flakes (crisp splinters at point-blank range).
 	var ash := CPUParticles3D.new()
 	ash.emitting = false
 	ash.one_shot = true
 	ash.explosiveness = 0.95
-	ash.amount = 34 if is_headshot else 18
-	ash.lifetime = 0.85 if is_headshot else 0.68
+	ash.amount = 38 if is_headshot else 20
+	ash.lifetime = 0.76 if is_headshot else 0.58
 	ash.mesh = _ash_mesh
 	ash.direction = Vector3(0.0, 0.25, -1.0)
-	ash.spread = 72.0 if is_headshot else 54.0
-	ash.gravity = Vector3(0.0, -9.0, 0.0)
+	ash.spread = 74.0 if is_headshot else 52.0
+	ash.gravity = Vector3(0.0, -9.5, 0.0)
 	ash.initial_velocity_min = 3.5 if is_headshot else 2.4
 	ash.initial_velocity_max = 12.0 if is_headshot else 6.8
-	ash.scale_amount_min = 1.1 if is_headshot else 0.9
-	ash.scale_amount_max = 2.8 if is_headshot else 1.85
+	ash.angle_min = -180.0
+	ash.angle_max = 180.0
+	ash.angular_velocity_min = -18.0
+	ash.angular_velocity_max = 18.0
+	ash.scale_amount_min = 0.55 if is_headshot else 0.45
+	ash.scale_amount_max = 1.25 if is_headshot else 0.95
 	ash.damping_min = 1.4
 	ash.damping_max = 3.2
 	burst_root.add_child(ash)
 	ash.emitting = true
 
-	# Dark ichor / chitin chunks
+	# Jagged dark ichor / chitin splinters
 	var ichor := CPUParticles3D.new()
 	ichor.emitting = false
 	ichor.one_shot = true
 	ichor.explosiveness = 0.96
-	ichor.amount = 26 if is_headshot else 10
-	ichor.lifetime = 0.82 if is_headshot else 0.62
+	ichor.amount = 30 if is_headshot else 14
+	ichor.lifetime = 0.72 if is_headshot else 0.55
 	ichor.mesh = _ichor_mesh
 	ichor.direction = Vector3(0.0, 0.35, -1.0)
 	ichor.spread = 78.0 if is_headshot else 58.0
 	ichor.gravity = Vector3(0.0, -15.5, 0.0)
 	ichor.initial_velocity_min = 4.0 if is_headshot else 2.6
 	ichor.initial_velocity_max = 12.0 if is_headshot else 7.4
-	ichor.angular_velocity_min = -10.0
-	ichor.angular_velocity_max = 10.0
-	ichor.scale_amount_min = 1.1 if is_headshot else 0.85
-	ichor.scale_amount_max = 2.8 if is_headshot else 1.65
+	ichor.angle_min = -180.0
+	ichor.angle_max = 180.0
+	ichor.angular_velocity_min = -22.0
+	ichor.angular_velocity_max = 22.0
+	ichor.scale_amount_min = 0.55 if is_headshot else 0.45
+	ichor.scale_amount_max = 1.20 if is_headshot else 0.90
 	burst_root.add_child(ichor)
 	ichor.emitting = true
 
-	# Warm fracture flecks on headshots only.
+	# Warm fracture slivers on headshots only.
 	if is_headshot:
 		var sparks := CPUParticles3D.new()
 		sparks.emitting = false
 		sparks.one_shot = true
 		sparks.explosiveness = 1.0
-		sparks.amount = 14
-		sparks.lifetime = 0.28
+		sparks.amount = 16
+		sparks.lifetime = 0.22
 		sparks.mesh = _spark_mesh
 		sparks.direction = Vector3(0.0, 0.2, -1.0)
 		sparks.spread = 75.0
 		sparks.gravity = Vector3(0.0, -12.0, 0.0)
 		sparks.initial_velocity_min = 5.5
 		sparks.initial_velocity_max = 12.5
-		sparks.scale_amount_min = 0.8
-		sparks.scale_amount_max = 1.6
+		sparks.scale_amount_min = 0.45
+		sparks.scale_amount_max = 0.95
 		burst_root.add_child(sparks)
 		sparks.emitting = true
 
