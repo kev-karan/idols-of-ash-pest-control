@@ -1,17 +1,19 @@
 extends Node
 
-# Pest Control - Autoload Entry Point & Orchestrator (v0.1)
+# Pest Control - Autoload Entry Point & Orchestrator (v0.2)
 # Duck-typed integration with Idols of Ash via override.cfg autoload injection.
 # Zero static references to game-defined class_name types.
 
 const Config = preload("res://pest_control/config.gd")
 const WeaponStateScript = preload("res://pest_control/weapon_state.gd")
+const AimSpreadScript = preload("res://pest_control/aim_spread.gd")
 const ViewmodelScript = preload("res://pest_control/revolver_viewmodel.gd")
 const CentipedeManagerScript = preload("res://pest_control/centipede_manager.gd")
 const AudioFeedbackScript = preload("res://pest_control/audio_feedback.gd")
 const HudOverlayScript = preload("res://pest_control/hud_overlay.gd")
 
 var weapon_state: RefCounted
+var aim_spread: RefCounted
 var centipede_manager: Node
 var audio_feedback: Node
 var hud_overlay: CanvasLayer
@@ -38,6 +40,7 @@ func _ready() -> void:
 	name = "PestControl"
 
 	weapon_state = WeaponStateScript.new()
+	aim_spread = AimSpreadScript.new()
 
 	centipede_manager = CentipedeManagerScript.new()
 	add_child(centipede_manager)
@@ -49,7 +52,7 @@ func _ready() -> void:
 	add_child(hud_overlay)
 
 	get_tree().node_added.connect(_on_node_added)
-	print("[PestControl] Loaded v0.1")
+	print("[PestControl] Loaded v0.2")
 
 	_sync_player()
 	centipede_manager.sync_centipedes()
@@ -117,23 +120,46 @@ func _process(delta: float) -> void:
 				_viewmodel.set_equipped(false)
 			_lmb_consumed_by_weapon = false
 
+	var vel: Vector3 = Vector3.ZERO
+	var on_floor: bool = true
+	var grounded: bool = true
+	if is_instance_valid(_climber):
+		if _climber is CharacterBody3D:
+			vel = _climber.velocity
+			on_floor = _climber.is_on_floor()
+		grounded = _is_climber_grounded()
+
 	if not get_tree().paused:
 		weapon_state.tick(delta)
 		_update_camera_kick_recovery(delta)
+		if is_instance_valid(_climber) and is_instance_valid(_camera):
+			aim_spread.update(delta, _read_climber_stress(), vel, grounded, _camera.fov)
 
 	if is_instance_valid(_viewmodel) and is_instance_valid(_climber):
 		var is_zoomed: bool = false
 		if is_instance_valid(_player_camera) and "is_zoomed_in" in _player_camera:
 			is_zoomed = bool(_player_camera.get("is_zoomed_in"))
-		var vel: Vector3 = Vector3.ZERO
-		var on_floor: bool = true
-		if _climber is CharacterBody3D:
-			vel = _climber.velocity
-			on_floor = _climber.is_on_floor()
-		_viewmodel.update_motion(delta if not get_tree().paused else 0.0, is_zoomed, vel, on_floor)
+		_viewmodel.update_motion(
+			delta if not get_tree().paused else 0.0,
+			is_zoomed,
+			vel,
+			on_floor,
+			aim_spread.get_smoothed_stress()
+		)
 
 	if is_instance_valid(hud_overlay):
-		hud_overlay.set_reticle_visible(weapon_state.is_equipped and input_allowed)
+		var show_reticle: bool = weapon_state.is_equipped and input_allowed
+		hud_overlay.set_reticle_visible(show_reticle)
+		if show_reticle and is_instance_valid(_camera):
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			var radius_px: float = aim_spread.compute_radius_px(_camera, vp_size)
+			hud_overlay.update_reticle(
+				delta if not get_tree().paused else 0.0,
+				radius_px,
+				aim_spread.get_smoothed_stress(),
+				aim_spread.get_zoom_factor(),
+				vp_size
+			)
 
 	_sync_hook_suppression(weapon_state.is_equipped and input_allowed)
 
@@ -144,6 +170,12 @@ func _physics_process(_delta: float) -> void:
 
 
 func _perform_shot() -> void:
+	# Sample shot direction from the pre-shot spread cone before bloom or kick.
+	var shot_dir: Vector3 = Vector3.ZERO
+	if is_instance_valid(_camera):
+		shot_dir = aim_spread.sample_shot_direction(_camera.global_basis, aim_spread.get_spread_rad())
+	aim_spread.on_shot_fired()
+
 	if is_instance_valid(_viewmodel):
 		_viewmodel.play_fire()
 	if is_instance_valid(audio_feedback):
@@ -154,7 +186,7 @@ func _perform_shot() -> void:
 	if not is_instance_valid(_camera) or not is_instance_valid(centipede_manager):
 		return
 
-	var hit: Dictionary = centipede_manager.cast_shot(_camera)
+	var hit: Dictionary = centipede_manager.cast_shot(_camera, shot_dir)
 	if bool(hit.get("hit", false)):
 		var result: Dictionary = centipede_manager.apply_hit(hit)
 		if is_instance_valid(audio_feedback):
@@ -279,8 +311,31 @@ func _clear_player_state() -> void:
 	_lmb_consumed_by_weapon = false
 	_kick_recover_remaining = 0.0
 	weapon_state.reset()
+	aim_spread.reset()
 	if is_instance_valid(hud_overlay):
 		hud_overlay.set_reticle_visible(false)
+		hud_overlay.reset_reticle()
+
+
+func _read_climber_stress() -> float:
+	if not is_instance_valid(_climber) or not _climber.has_method("get_current_stress_level"):
+		return 0.0
+	var raw: Variant = _climber.call("get_current_stress_level")
+	if raw is float or raw is int:
+		var value: float = float(raw)
+		if is_finite(value):
+			return clampf(value, 0.0, 1.0)
+	return 0.0
+
+
+func _is_climber_grounded() -> bool:
+	if not is_instance_valid(_climber):
+		return true
+	if "last_grounded_frames_ago" in _climber:
+		return int(_climber.get("last_grounded_frames_ago")) < Config.AIRBORNE_GRACE_FRAMES
+	if _climber is CharacterBody3D:
+		return _climber.is_on_floor()
+	return true
 
 
 func _is_weapon_input_allowed() -> bool:
