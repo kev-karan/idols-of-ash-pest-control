@@ -108,16 +108,14 @@ func _process(delta: float) -> void:
 
 	var input_allowed: bool = _is_weapon_input_allowed()
 
-	if is_instance_valid(_climber):
-		var ending_now: bool = (
-			("in_ending_state" in _climber and bool(_climber.get("in_ending_state")))
-			or ("ending_should_trigger_next_step_on_next_collision" in _climber and bool(_climber.get("ending_should_trigger_next_step_on_next_collision")))
-		)
-		if ending_now and weapon_state.is_equipped:
+	if is_instance_valid(_climber) and _is_weapon_locked_by_game():
+		if weapon_state.is_equipped or (is_instance_valid(_viewmodel) and _viewmodel.visible):
 			weapon_state.set_equipped(false)
 			if is_instance_valid(_viewmodel):
-				_viewmodel.set_equipped(false)
+				_viewmodel.set_equipped(false, true)
 			_lmb_consumed_by_weapon = false
+		if is_instance_valid(hud_overlay):
+			hud_overlay.set_reticle_visible(false)
 
 	var vel: Vector3 = Vector3.ZERO
 	var on_floor: bool = true
@@ -435,6 +433,30 @@ func _is_climber_grounded() -> bool:
 	return true
 
 
+func _is_weapon_locked_by_game() -> bool:
+	var scene: Node = get_tree().current_scene
+	if scene != null:
+		var scene_path: String = scene.scene_file_path.to_lower()
+		if scene.name == "Ending" or scene_path.contains("final_player_scene") or scene_path.contains("ending"):
+			return true
+
+	if not is_instance_valid(_climber):
+		return false
+
+	if "grapple_claw_is_enabled" in _climber and not bool(_climber.get("grapple_claw_is_enabled")):
+		return true
+	if "GrapplingEnabled" in _climber and not bool(_climber.get("GrapplingEnabled")):
+		return true
+	if "injured_state" in _climber and bool(_climber.get("injured_state")):
+		return true
+	if "in_ending_state" in _climber and bool(_climber.get("in_ending_state")):
+		return true
+	if "ending_should_trigger_next_step_on_next_collision" in _climber and bool(_climber.get("ending_should_trigger_next_step_on_next_collision")):
+		return true
+
+	return false
+
+
 func _is_weapon_input_allowed() -> bool:
 	if not is_instance_valid(_climber) or not _climber.is_inside_tree():
 		return false
@@ -460,9 +482,7 @@ func _is_weapon_input_allowed() -> bool:
 		if "player_waiting_for_respawn" in game and bool(game.get("player_waiting_for_respawn")):
 			return false
 
-	if "in_ending_state" in _climber and bool(_climber.get("in_ending_state")):
-		return false
-	if "ending_should_trigger_next_step_on_next_collision" in _climber and bool(_climber.get("ending_should_trigger_next_step_on_next_collision")):
+	if _is_weapon_locked_by_game():
 		return false
 	if "LookAtOverrideNode" in _player_camera and _player_camera.get("LookAtOverrideNode") != null:
 		return false
