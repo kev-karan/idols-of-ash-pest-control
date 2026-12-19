@@ -31,6 +31,7 @@ var _muzzle_flash: Node3D
 var _draw_progress: float = 0.0
 var _ads_blend: float = 0.0
 var _sway_time: float = 0.0
+var _tremor_time: float = 0.0
 var _bob_phase: float = 0.0
 var _cylinder_angle: float = 0.0
 var _is_equipped: bool = false
@@ -362,7 +363,7 @@ func play_fire() -> void:
 	)
 
 
-func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_on_floor: bool) -> void:
+func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_on_floor: bool, stress: float = 0.0) -> void:
 	if not visible and not _is_equipped:
 		return
 
@@ -370,21 +371,38 @@ func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_o
 	_ads_blend = lerpf(_ads_blend, target_ads, clampf(delta * 9.0, 0.0, 1.0))
 
 	_sway_time += delta
+	_tremor_time += delta
 	var horiz_speed: float = Vector2(player_velocity.x, player_velocity.z).length()
 	var move_factor: float = clampf(horiz_speed / 4.5, 0.0, 1.0) if is_on_floor else 0.15
 	_bob_phase += delta * lerpf(1.4, 8.2, move_factor)
 
-	var bob_amp: float = lerpf(1.0, 0.35, _ads_blend)
-	var offset := Vector3(
-		cos(_bob_phase * 0.5) * 0.0055 * move_factor * bob_amp + sin(_sway_time * 1.1) * 0.0018 * bob_amp,
-		absf(sin(_bob_phase * 0.5)) * -0.006 * move_factor * bob_amp + cos(_sway_time * 1.7) * 0.0022 * bob_amp,
+	var stress_curve: float = pow(clampf(stress, 0.0, 1.0), Config.STRESS_CURVE_EXPONENT)
+	var sway_mult: float = lerpf(1.0, Config.VIEWMODEL_STRESS_SWAY_MULT, stress_curve)
+	var tremor_amp: float = stress_curve * lerpf(1.0, Config.VIEWMODEL_STRESS_ADS_DAMP, _ads_blend)
+
+	var tremor_pos := Vector3(
+		sin(_tremor_time * 37.0) * 0.6 + sin(_tremor_time * 53.0) * 0.4,
+		cos(_tremor_time * 41.0) * 0.6 + cos(_tremor_time * 59.0) * 0.4,
 		0.0
-	) * VIEWMODEL_SCALE
+	) * Config.VIEWMODEL_STRESS_TREMOR_POS * tremor_amp
+
+	var tremor_rot := Vector3(
+		sin(_tremor_time * 43.0) * 0.65 + cos(_tremor_time * 61.0) * 0.35,
+		cos(_tremor_time * 39.0) * 0.65 + sin(_tremor_time * 55.0) * 0.35,
+		sin(_tremor_time * 31.0) * 0.5
+	) * Config.VIEWMODEL_STRESS_TREMOR_ROT * tremor_amp
+
+	var bob_amp: float = lerpf(1.0, 0.35, _ads_blend)
+	var offset := (Vector3(
+		cos(_bob_phase * 0.5) * 0.0055 * move_factor * bob_amp + sin(_sway_time * 1.1) * 0.0018 * bob_amp * sway_mult,
+		absf(sin(_bob_phase * 0.5)) * -0.006 * move_factor * bob_amp + cos(_sway_time * 1.7) * 0.0022 * bob_amp * sway_mult,
+		0.0
+	) + tremor_pos) * VIEWMODEL_SCALE
 	var rot_offset := Vector3(
-		sin(_sway_time * 1.3) * 0.005 * bob_amp,
-		cos(_sway_time * 0.9) * 0.006 * bob_amp,
+		sin(_sway_time * 1.3) * 0.005 * bob_amp * sway_mult,
+		cos(_sway_time * 0.9) * 0.006 * bob_amp * sway_mult,
 		sin(_bob_phase * 0.5) * 0.012 * move_factor * bob_amp
-	)
+	) + tremor_rot
 	_apply_pose(offset, rot_offset)
 
 
