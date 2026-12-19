@@ -50,6 +50,51 @@ const CORPSE_SETTLE_HOLD_SEC: float = 4.5
 const CORPSE_MAX_ACTIVE_SEC: float = 18.0
 const CORPSE_MAX_JOINT_LINK_DIST: float = 8.0
 
+# --- Ballistic Spread, Stress & Bloom ---
+const BASE_HIP_SPREAD_DEG: float = 1.20
+const MIN_SPREAD_DEG: float = 0.35
+const MAX_SPREAD_DEG: float = 11.0
+const MOVE_SPREAD_MAX_DEG: float = 2.80
+const MOVE_SPREAD_REF_SPEED: float = 8.0  # Climber sprint speed (WalkSpeed 4.0 * 2.0)
+const AIRBORNE_SPREAD_DEG: float = 3.60
+const AIRBORNE_SPEED_SPREAD_MAX_DEG: float = 1.50
+const AIRBORNE_SPEED_REF_MIN: float = 8.0
+const AIRBORNE_SPEED_REF_MAX: float = 28.0
+const AIRBORNE_GRACE_FRAMES: int = 4  # Matches climber last_grounded_frames_ago grace
+const STRESS_SPREAD_MAX_DEG: float = 3.20
+const STRESS_CURVE_EXPONENT: float = 1.5
+const STRESS_RISE_RATE: float = 4.5
+const STRESS_DECAY_RATE: float = 0.45
+const BLOOM_PER_SHOT_DEG: float = 2.0
+const BLOOM_MAX_DEG: float = 5.5
+const BLOOM_RECOVERY_DELAY_SEC: float = 0.10
+const BLOOM_RECOVERY_RATE_DEG: float = 4.2
+const ZOOM_FOV_HIP_DEG: float = 75.0
+const ZOOM_FOV_ADS_DEG: float = 35.0
+const ZOOM_BASE_MULT: float = 0.35
+const ZOOM_MOVE_MULT: float = 0.65
+const ZOOM_STRESS_MULT: float = 0.55
+const ZOOM_BLOOM_MULT: float = 0.75
+const SPREAD_EXPAND_SPEED: float = 14.0
+const SPREAD_CONTRACT_SPEED: float = 9.0
+
+# --- Dynamic Circle Crosshair ---
+const CROSSHAIR_RING_HALF_WIDTH_PX: float = 0.62  # Unbroken 1px crisp ring on diagonals at 640x360
+const CROSSHAIR_HALO_WIDTH_PX: float = 1.0
+const CROSSHAIR_CALM_COLOR: Color = Color(0.84, 0.81, 0.75, 0.56)
+const CROSSHAIR_STRESS_COLOR: Color = Color(0.82, 0.38, 0.32, 0.66)
+const CROSSHAIR_HALO_COLOR: Color = Color(0.04, 0.04, 0.04, 0.34)
+const CROSSHAIR_STRESS_TINT_START: float = 0.55  # Above routine jump/fall noise
+const CROSSHAIR_MAX_JITTER_PX: float = 1.20
+const CROSSHAIR_RADIUS_BREATH_PX: float = 0.55
+const CROSSHAIR_RADIUS_SMOOTH_SPEED: float = 18.0
+
+# --- Viewmodel Stress Sway ---
+const VIEWMODEL_STRESS_SWAY_MULT: float = 2.1
+const VIEWMODEL_STRESS_TREMOR_POS: float = 0.0016
+const VIEWMODEL_STRESS_TREMOR_ROT: float = 0.011
+const VIEWMODEL_STRESS_ADS_DAMP: float = 0.55
+
 # --- Metadata Keys ---
 const META_CENTIPEDE: StringName = &"pest_control_centipede"
 const META_HIT_ZONE: StringName = &"pest_control_hit_zone"
