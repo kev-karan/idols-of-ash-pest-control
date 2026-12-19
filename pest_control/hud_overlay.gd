@@ -1,12 +1,46 @@
 extends CanvasLayer
 
-# Ultra-minimal diegetic-friendly center dot reticle sized for 640x360.
-# Intentionally contains no hitmarkers, popups, or equip/holster banners.
+# Dynamic pixel-crisp hollow circle crosshair sized for 640x360.
+# Full-viewport shader quad prevents clipping at max spread while zoomed.
+# Intentionally contains no center dot, hitmarkers, or arcade popups.
 # Sits on layer 1 so the game's FadeLayer (layer 2) cleanly fades over it.
 
-var _root: Control
-var _dot_outer: ColorRect
-var _dot_inner: ColorRect
+const Config = preload("res://pest_control/config.gd")
+
+const RETICLE_SHADER_CODE := """
+shader_type canvas_item;
+render_mode blend_mix;
+
+uniform vec2 viewport_size = vec2(640.0, 360.0);
+uniform vec2 center_offset_px = vec2(0.0, 0.0);
+uniform float radius_px = 5.0;
+uniform float ring_half_width = 0.62;
+uniform float halo_width = 1.0;
+uniform vec4 ring_color : source_color = vec4(0.84, 0.81, 0.75, 0.56);
+uniform vec4 halo_color : source_color = vec4(0.04, 0.04, 0.04, 0.34);
+
+void fragment() {
+	vec2 pixel_pos = UV * viewport_size;
+	vec2 center_px = viewport_size * 0.5 + center_offset_px;
+	float dist = length(pixel_pos - center_px);
+	float target_r = max(1.5, radius_px);
+	float delta_r = abs(dist - target_r);
+	if (delta_r <= ring_half_width) {
+		COLOR = ring_color;
+	} else if (delta_r <= ring_half_width + halo_width) {
+		COLOR = halo_color;
+	} else {
+		COLOR = vec4(0.0);
+	}
+}
+"""
+
+var _reticle_rect: ColorRect
+var _shader_mat: ShaderMaterial
+
+var _display_radius_px: float = 5.0
+var _has_initialized_radius: bool = false
+var _jitter_time: float = 0.0
 
 
 func _ready() -> void:
@@ -17,35 +51,74 @@ func _ready() -> void:
 
 
 func _build_reticle() -> void:
-	_root = Control.new()
-	_root.name = "ReticleRoot"
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
+	var shader := Shader.new()
+	shader.code = RETICLE_SHADER_CODE
 
-	# Subtle 4x4 dark halo behind a crisp 2x2 muted ash-white center dot.
-	_dot_outer = ColorRect.new()
-	_dot_outer.name = "DotBorder"
-	_dot_outer.color = Color(0.04, 0.04, 0.04, 0.45)
-	_dot_outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dot_outer.set_anchors_preset(Control.PRESET_CENTER)
-	_dot_outer.offset_left = -2.0
-	_dot_outer.offset_top = -2.0
-	_dot_outer.offset_right = 2.0
-	_dot_outer.offset_bottom = 2.0
-	_root.add_child(_dot_outer)
+	_shader_mat = ShaderMaterial.new()
+	_shader_mat.shader = shader
 
-	_dot_inner = ColorRect.new()
-	_dot_inner.name = "DotCore"
-	_dot_inner.color = Color(0.86, 0.84, 0.78, 0.65)
-	_dot_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dot_inner.set_anchors_preset(Control.PRESET_CENTER)
-	_dot_inner.offset_left = -1.0
-	_dot_inner.offset_top = -1.0
-	_dot_inner.offset_right = 1.0
-	_dot_inner.offset_bottom = 1.0
-	_root.add_child(_dot_inner)
+	_reticle_rect = ColorRect.new()
+	_reticle_rect.name = "ReticleRing"
+	_reticle_rect.color = Color.WHITE
+	_reticle_rect.material = _shader_mat
+	_reticle_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_reticle_rect)
+
+	reset_reticle()
 
 
 func set_reticle_visible(is_visible: bool) -> void:
 	visible = is_visible
+
+
+func reset_reticle() -> void:
+	_has_initialized_radius = false
+	_display_radius_px = 5.0
+	_jitter_time = 0.0
+	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("viewport_size", Vector2(640.0, 360.0))
+		_shader_mat.set_shader_parameter("center_offset_px", Vector2.ZERO)
+		_shader_mat.set_shader_parameter("radius_px", _display_radius_px)
+		_shader_mat.set_shader_parameter("ring_half_width", Config.CROSSHAIR_RING_HALF_WIDTH_PX)
+		_shader_mat.set_shader_parameter("halo_width", Config.CROSSHAIR_HALO_WIDTH_PX)
+		_shader_mat.set_shader_parameter("ring_color", Config.CROSSHAIR_CALM_COLOR)
+		_shader_mat.set_shader_parameter("halo_color", Config.CROSSHAIR_HALO_COLOR)
+
+
+func update_reticle(delta: float, target_radius_px: float, stress: float, _zoom_factor: float, viewport_size: Vector2) -> void:
+	if _shader_mat == null or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
+
+	if not _has_initialized_radius:
+		_display_radius_px = target_radius_px
+		_has_initialized_radius = true
+	elif delta > 0.0:
+		var smooth_t: float = clampf(delta * Config.CROSSHAIR_RADIUS_SMOOTH_SPEED, 0.0, 1.0)
+		_display_radius_px = lerpf(_display_radius_px, target_radius_px, smooth_t)
+
+	_jitter_time += maxf(0.0, delta)
+	var clamped_stress: float = clampf(stress, 0.0, 1.0)
+	var stress_curve: float = pow(clamped_stress, Config.STRESS_CURVE_EXPONENT)
+	var jitter_amp: float = stress_curve * Config.CROSSHAIR_MAX_JITTER_PX
+	var offset := Vector2(
+		sin(_jitter_time * 19.0) * 0.6 + cos(_jitter_time * 31.0) * 0.4,
+		cos(_jitter_time * 23.0) * 0.6 + sin(_jitter_time * 37.0) * 0.4
+	) * jitter_amp
+	var radius_breath: float = sin(_jitter_time * 11.0) * stress_curve * Config.CROSSHAIR_RADIUS_BREATH_PX
+
+	var tint_t: float = clampf(
+		(clamped_stress - Config.CROSSHAIR_STRESS_TINT_START) / maxf(0.01, 1.0 - Config.CROSSHAIR_STRESS_TINT_START),
+		0.0,
+		1.0
+	)
+	tint_t = tint_t * tint_t
+	var ring_col: Color = Config.CROSSHAIR_CALM_COLOR.lerp(Config.CROSSHAIR_STRESS_COLOR, tint_t)
+
+	_shader_mat.set_shader_parameter("viewport_size", viewport_size)
+	_shader_mat.set_shader_parameter("center_offset_px", offset)
+	_shader_mat.set_shader_parameter("radius_px", maxf(1.5, _display_radius_px + radius_breath))
+	_shader_mat.set_shader_parameter("ring_half_width", Config.CROSSHAIR_RING_HALF_WIDTH_PX)
+	_shader_mat.set_shader_parameter("halo_width", Config.CROSSHAIR_HALO_WIDTH_PX)
+	_shader_mat.set_shader_parameter("ring_color", ring_col)
+	_shader_mat.set_shader_parameter("halo_color", Config.CROSSHAIR_HALO_COLOR)
