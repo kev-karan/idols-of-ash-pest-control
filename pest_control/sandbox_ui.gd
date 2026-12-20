@@ -37,26 +37,32 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 
 	menu.set_meta(META_INJECTED, true)
 
-	# Tighten column R spacing so Ammo per Ember has clean room above START.
-	if right_col is BoxContainer:
-		right_col.add_theme_constant_override("separation", 2)
+	# Tighten centipede list spacing slightly so REVOLVER has comfortable breathing room.
 	if centipede_root_var is BoxContainer:
 		centipede_root_var.add_theme_constant_override("separation", 2)
 
-	var section := VBoxContainer.new()
-	section.name = "PestControlRevolverSection"
-	section.add_theme_constant_override("separation", 0)
-
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 2.0)
-	section.add_child(spacer)
+	# Mirror column L's PlayerSection + PlayerSettingsRoot layout so REVOLVER
+	# stays bottom-aligned with PLAYER whether CENTIPEDES is enabled or disabled.
+	var main_hbox: Node = right_col.get_parent()
+	var player_section: Node = main_hbox.get_node_or_null("L/PlayerSection") if is_instance_valid(main_hbox) else null
+	var player_root: Node = main_hbox.get_node_or_null("L/PlayerSettingsRoot") if is_instance_valid(main_hbox) else null
 
 	var header := Label.new()
-	header.name = "RevolverHeader"
+	header.name = "PestControlRevolverHeader"
 	header.text = "REVOLVER"
+	header.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 15)
-	section.add_child(header)
+	header.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var header_font_size: int = 20
+	if player_section is Label and is_instance_valid(player_section):
+		header_font_size = player_section.get_theme_font_size("font_size")
+		if player_section.has_theme_color_override("font_color"):
+			header.add_theme_color_override("font_color", player_section.get_theme_color("font_color"))
+	header.add_theme_font_size_override("font_size", header_font_size)
+
+	var settings_root := VBoxContainer.new()
+	settings_root.name = "PestControlRevolverSettingsRoot"
+	settings_root.add_theme_constant_override("separation", 2)
 
 	var cb_node: Node = null
 	var sl_node: Node = null
@@ -68,7 +74,7 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 			cb_node = cb_packed.instantiate()
 			cb_node.name = "InfiniteAmmo"
 			cb_node.set("display_name", "Infinite Ammo")
-			section.add_child(cb_node)
+			settings_root.add_child(cb_node)
 
 	# 2. Ammo per Ember slider (0..6, default 2).
 	if ResourceLoader.exists(HSLIDER_SCENE_PATH):
@@ -81,12 +87,15 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 			sl_node.set("slider_range_min", float(Config.SANDBOX_AMMO_PER_EMBER_MIN))
 			sl_node.set("slider_range_max", float(Config.SANDBOX_AMMO_PER_EMBER_MAX))
 			sl_node.set("slider_step_size", 1.0)
-			section.add_child(sl_node)
+			settings_root.add_child(sl_node)
 
-	right_col.add_child(section)
+	right_col.add_child(header)
+	right_col.add_child(settings_root)
+	_align_revolver_settings_height(player_root, settings_root, cb_node, sl_node)
 
 	var sync_fn := func() -> void:
 		_sync_revolver_controls(menu, cb_node, sl_node, persistence)
+		_align_revolver_settings_height(player_root, settings_root, cb_node, sl_node)
 
 	var persist_displayed_and_switch := func(override_inf: Variant, override_ember: Variant) -> void:
 		if persistence != null:
@@ -142,6 +151,23 @@ func _is_menu_on_custom(menu: Node) -> bool:
 	if game == null or not ("custom_balance_settings" in game):
 		return false
 	return menu.get("selected_balance_settings") == game.get("custom_balance_settings")
+
+
+func _align_revolver_settings_height(player_root: Node, revolver_root: BoxContainer, cb_node: Node, sl_node: Node) -> void:
+	if not (player_root is Control and is_instance_valid(player_root)):
+		return
+	if not is_instance_valid(revolver_root):
+		return
+	if not (cb_node is Control and is_instance_valid(cb_node)):
+		return
+	if not (sl_node is Control and is_instance_valid(sl_node)):
+		return
+
+	var player_h: float = player_root.get_combined_minimum_size().y
+	var cb_h: float = cb_node.get_combined_minimum_size().y
+	var sl_h: float = sl_node.get_combined_minimum_size().y
+	if player_h > 0.0 and cb_h > 0.0 and sl_h > 0.0:
+		revolver_root.add_theme_constant_override("separation", clampi(roundi(player_h - cb_h - sl_h), 0, 4))
 
 
 func _sync_revolver_controls(menu: Node, cb_node: Node, sl_node: Node, persistence: RefCounted) -> void:
