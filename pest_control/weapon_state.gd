@@ -208,6 +208,18 @@ func _roll_fumble(stress: float) -> float:
 	return 0.0
 
 
+func get_next_reload_focus_chamber() -> int:
+	if get_empty_count() > 0 and has_reserve():
+		var idx: int = _find_chamber_clockwise(ChamberState.EMPTY)
+		if idx >= 0:
+			return idx
+	if get_spent_count() > 0:
+		var idx: int = _find_chamber_clockwise(ChamberState.SPENT)
+		if idx >= 0:
+			return idx
+	return cylinder_index
+
+
 func handle_reload_press(stress: float) -> Dictionary:
 	if not is_equipped or active_action != &"":
 		return { "action": &"blocked" }
@@ -216,13 +228,14 @@ func handle_reload_press(stress: float) -> Dictionary:
 
 	if not cylinder_open:
 		cylinder_open = true
+		var focus_idx: int = get_next_reload_focus_chamber()
 		var open_dur: float = Config.RELOAD_OPEN_DURATION * mult
-		_start_action(&"open", open_dur, -1, false)
+		_start_action(&"open", open_dur, focus_idx, false)
 		cylinder_open_changed.emit(true)
 		return {
 			"action": &"open",
 			"duration": open_dur,
-			"chamber_idx": -1,
+			"chamber_idx": focus_idx,
 			"fumbled": false,
 		}
 
@@ -355,6 +368,7 @@ func _commit_active_action() -> void:
 				chambers[target] = ChamberState.LOADED
 				if not infinite_reserve:
 					reserve_ammo = maxi(0, reserve_ammo - 1)
+				cylinder_index = (target + 1) % Config.CYLINDER_CAPACITY
 				changed_chambers = true
 				changed_ammo = true
 		&"swap":
@@ -362,11 +376,13 @@ func _commit_active_action() -> void:
 				chambers[target] = ChamberState.LOADED
 				if not infinite_reserve:
 					reserve_ammo = maxi(0, reserve_ammo - 1)
+				cylinder_index = (target + 1) % Config.CYLINDER_CAPACITY
 				changed_chambers = true
 				changed_ammo = true
 		&"eject_one":
 			if target >= 0 and target < chambers.size() and chambers[target] == ChamberState.SPENT:
 				chambers[target] = ChamberState.EMPTY
+				cylinder_index = (target + 1) % Config.CYLINDER_CAPACITY
 				changed_chambers = true
 
 	if changed_chambers:

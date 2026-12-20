@@ -80,7 +80,7 @@ func _exit_tree() -> void:
 
 func _on_chambers_changed() -> void:
 	if is_instance_valid(_viewmodel):
-		_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index)
+		_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, false)
 
 
 func _on_node_added(node: Node) -> void:
@@ -141,7 +141,7 @@ func _handle_equip_toggle() -> void:
 	else:
 		weapon_state.set_equipped(true)
 		if is_instance_valid(_viewmodel):
-			_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index)
+			_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, true)
 			_viewmodel.set_equipped(true)
 		audio_feedback.play_equip()
 		_sync_hook_suppression(true)
@@ -152,12 +152,13 @@ func _handle_reload_press() -> void:
 	var res: Dictionary = weapon_state.handle_reload_press(stress)
 	var action: StringName = res.get("action", &"blocked")
 	var dur: float = float(res.get("duration", 0.25))
+	var chamber_idx: int = int(res.get("chamber_idx", -1))
 	var fumbled: bool = bool(res.get("fumbled", false))
 
 	match action:
 		&"open":
 			if is_instance_valid(_viewmodel):
-				_viewmodel.play_open_cylinder(dur)
+				_viewmodel.play_open_cylinder(dur, chamber_idx)
 			audio_feedback.play_cylinder_open()
 			_sync_zoom_suppression(true)
 		&"bulk_eject":
@@ -166,19 +167,19 @@ func _handle_reload_press() -> void:
 			audio_feedback.play_bulk_eject()
 		&"insert":
 			if is_instance_valid(_viewmodel):
-				_viewmodel.play_insert_round(dur, fumbled)
+				_viewmodel.play_insert_round(dur, chamber_idx, fumbled)
 			audio_feedback.play_round_insert()
 			if fumbled:
 				_schedule_fumble_sfx()
 		&"swap":
 			if is_instance_valid(_viewmodel):
-				_viewmodel.play_swap_round(dur, fumbled)
+				_viewmodel.play_swap_round(dur, chamber_idx, fumbled)
 			audio_feedback.play_round_swap()
 			if fumbled:
 				_schedule_fumble_sfx()
 		&"eject_one":
 			if is_instance_valid(_viewmodel):
-				_viewmodel.play_eject_one(dur)
+				_viewmodel.play_eject_one(dur, chamber_idx)
 			audio_feedback.play_eject_one()
 			if bool(res.get("empty_pockets", false)):
 				audio_feedback.play_empty_pocket()
@@ -208,7 +209,7 @@ func _handle_lmb_press() -> void:
 		_perform_shot()
 	elif fire_result == &"dry_fire":
 		if is_instance_valid(_viewmodel):
-			_viewmodel.play_dry_fire()
+			_viewmodel.play_dry_fire(weapon_state.cylinder_index)
 		audio_feedback.play_dry_fire()
 
 
@@ -365,7 +366,7 @@ func _perform_shot() -> void:
 	aim_spread.on_shot_fired()
 
 	if is_instance_valid(_viewmodel):
-		_viewmodel.play_fire()
+		_viewmodel.play_fire(weapon_state.cylinder_index)
 	if is_instance_valid(audio_feedback):
 		audio_feedback.play_fire()
 
@@ -505,7 +506,7 @@ func _attach_viewmodel() -> void:
 		_viewmodel.queue_free()
 	_viewmodel = ViewmodelScript.new()
 	_camera.add_child(_viewmodel)
-	_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index)
+	_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, true)
 	_viewmodel.set_equipped(weapon_state.is_equipped, true)
 
 
