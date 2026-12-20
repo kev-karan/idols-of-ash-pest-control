@@ -216,7 +216,8 @@ func _process(delta: float) -> void:
 	_sync_player()
 
 	var in_sandbox: bool = _is_in_sandbox_mode()
-	weapon_state.infinite_reserve = persistence.get_effective_infinite_reserve(in_sandbox)
+	var in_custom: bool = _is_in_custom_difficulty()
+	weapon_state.infinite_reserve = persistence.get_effective_infinite_ammo(in_sandbox, in_custom)
 
 	var input_allowed: bool = _is_weapon_input_allowed()
 
@@ -244,10 +245,11 @@ func _process(delta: float) -> void:
 		_update_camera_kick_recovery(delta)
 		if is_instance_valid(_climber) and is_instance_valid(_camera):
 			aim_spread.update(delta, _read_climber_stress(), vel, grounded, _camera.fov)
-			_poll_ember_pickup(in_sandbox)
+			_poll_ember_pickup(in_sandbox, in_custom)
 			_poll_checkpoint_save(delta)
 	else:
-		sandbox_ui.update_paused_sandbox_hud(_climber, persistence, in_sandbox)
+		# Defer so we append after HUD._process() overwrites SandboxSettings.text.
+		sandbox_ui.update_paused_sandbox_hud.call_deferred(_climber, persistence, in_sandbox, in_custom)
 
 	if is_instance_valid(_viewmodel) and is_instance_valid(_climber):
 		var is_zoomed: bool = false
@@ -303,11 +305,11 @@ func _physics_process(_delta: float) -> void:
 		centipede_manager.sync_centipedes()
 
 
-func _poll_ember_pickup(in_sandbox: bool) -> void:
+func _poll_ember_pickup(in_sandbox: bool, in_custom: bool) -> void:
 	var healed_ms: int = _read_hud_int("last_healed_ms", -9999)
 	if healed_ms > 0 and healed_ms > _last_observed_healed_ms:
 		_last_observed_healed_ms = healed_ms
-		var grant: int = persistence.get_effective_ammo_per_ember(in_sandbox)
+		var grant: int = persistence.get_effective_ammo_per_ember(in_sandbox, in_custom)
 		if grant > 0 and not weapon_state.infinite_reserve:
 			weapon_state.add_ammo(grant)
 			if is_instance_valid(audio_feedback):
@@ -463,7 +465,8 @@ func _hook_player(node: Node) -> void:
 	_hooked_climber_id = instance_id
 
 	var in_sandbox: bool = _is_in_sandbox_mode()
-	weapon_state.infinite_reserve = persistence.get_effective_infinite_reserve(in_sandbox)
+	var in_custom: bool = _is_in_custom_difficulty()
+	weapon_state.infinite_reserve = persistence.get_effective_infinite_ammo(in_sandbox, in_custom)
 
 	# Restore Kiln checkpoint snapshot strictly in Normal Campaign.
 	if _is_in_normal_campaign():
@@ -532,6 +535,13 @@ func _is_in_sandbox_mode() -> bool:
 	var game: Node = get_node_or_null("/root/Game")
 	if game != null and game.has_method("is_in_sandbox_mode"):
 		return bool(game.call("is_in_sandbox_mode"))
+	return false
+
+
+func _is_in_custom_difficulty() -> bool:
+	var game: Node = get_node_or_null("/root/Game")
+	if game != null and game.has_method("is_in_custom_difficulty_mode"):
+		return bool(game.call("is_in_custom_difficulty_mode"))
 	return false
 
 

@@ -9,7 +9,7 @@ const Config = preload("res://pest_control/config.gd")
 const SECTION_SANDBOX := "sandbox"
 const SECTION_CHECKPOINT := "checkpoint"
 
-var sandbox_infinite_reserve: bool = false
+var sandbox_infinite_ammo: bool = false
 var sandbox_ammo_per_ember: int = Config.DEFAULT_AMMO_PER_EMBER
 
 var _config := ConfigFile.new()
@@ -23,11 +23,16 @@ func load_config() -> void:
 	_config = ConfigFile.new()
 	var err: int = _config.load(Config.PERSISTENCE_CONFIG_PATH)
 	if err != OK:
-		sandbox_infinite_reserve = false
+		sandbox_infinite_ammo = false
 		sandbox_ammo_per_ember = Config.DEFAULT_AMMO_PER_EMBER
 		return
 
-	sandbox_infinite_reserve = bool(_config.get_value(SECTION_SANDBOX, "infinite_reserve", false))
+	if _config.has_section_key(SECTION_SANDBOX, "infinite_ammo"):
+		sandbox_infinite_ammo = bool(_config.get_value(SECTION_SANDBOX, "infinite_ammo", false))
+	else:
+		# Seamless migration from early v0.3 key name.
+		sandbox_infinite_ammo = bool(_config.get_value(SECTION_SANDBOX, "infinite_reserve", false))
+
 	var raw_ember: Variant = _config.get_value(SECTION_SANDBOX, "ammo_per_ember", Config.DEFAULT_AMMO_PER_EMBER)
 	if raw_ember is int or raw_ember is float:
 		sandbox_ammo_per_ember = clampi(roundi(float(raw_ember)), Config.SANDBOX_AMMO_PER_EMBER_MIN, Config.SANDBOX_AMMO_PER_EMBER_MAX)
@@ -36,13 +41,15 @@ func load_config() -> void:
 
 
 func save_config() -> void:
-	_config.set_value(SECTION_SANDBOX, "infinite_reserve", sandbox_infinite_reserve)
+	if _config.has_section_key(SECTION_SANDBOX, "infinite_reserve"):
+		_config.erase_section_key(SECTION_SANDBOX, "infinite_reserve")
+	_config.set_value(SECTION_SANDBOX, "infinite_ammo", sandbox_infinite_ammo)
 	_config.set_value(SECTION_SANDBOX, "ammo_per_ember", sandbox_ammo_per_ember)
 	_config.save(Config.PERSISTENCE_CONFIG_PATH)
 
 
-func set_sandbox_infinite_reserve(value: bool) -> void:
-	sandbox_infinite_reserve = value
+func set_sandbox_infinite_ammo(value: bool) -> void:
+	sandbox_infinite_ammo = value
 	save_config()
 
 
@@ -51,12 +58,12 @@ func set_sandbox_ammo_per_ember(value: int) -> void:
 	save_config()
 
 
-func get_effective_infinite_reserve(in_sandbox: bool) -> bool:
-	return sandbox_infinite_reserve if in_sandbox else false
+func get_effective_infinite_ammo(in_sandbox: bool, in_custom: bool) -> bool:
+	return sandbox_infinite_ammo if (in_sandbox and in_custom) else false
 
 
-func get_effective_ammo_per_ember(in_sandbox: bool) -> int:
-	return sandbox_ammo_per_ember if in_sandbox else Config.DEFAULT_AMMO_PER_EMBER
+func get_effective_ammo_per_ember(in_sandbox: bool, in_custom: bool) -> int:
+	return sandbox_ammo_per_ember if (in_sandbox and in_custom) else Config.DEFAULT_AMMO_PER_EMBER
 
 
 func get_vanilla_save_mtime() -> int:

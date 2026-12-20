@@ -16,7 +16,7 @@ Equips the player with a **classic 4-inch .38 6-shot revolver** to fight centipe
 - **Kiln checkpoint persistence:** In Normal Campaign, saving at a Kiln snapshots exact per-chamber states and reserve ammo to `user://pest_control.cfg` (separate from vanilla saves) and restores them on respawn, `Restart at Checkpoint`, or `Continue`. All other modes start fresh at `6/0`.
 - **On-demand diegetic HUD:** No permanent ammo clutter. A minimal bottom-right 6-chamber ring and reserve count fade in only while the cylinder is open; a brief `+2` cue appears when collecting an Ember.
 - **Dynamic aim & circle crosshair:** Shots sample uniformly inside an angular spread cone driven by stress, movement, airborne state, bloom, and zoom FOV.
-- **Native Sandbox options:** Injects a `REVOLVER` section into the Sandbox Menu with **`Infinite Reserve`** (default `false`; cylinder still empties and requires manual reload) and **`Ammo per Ember`** (`0–6`, default `2`), persisted in `user://pest_control.cfg` and applied strictly in Sandbox mode.
+- **Native Sandbox options:** Injects a `REVOLVER` section into the Sandbox Menu with **`Infinite Ammo`** (default `false` — infinite reserve ammo; the 6-round cylinder still empties and requires manual reload) and **`Ammo per Ember`** (`0–6`, default `2`). Presets (`NORMAL`, `NIGHTMARE`, `UNLEASHED`) use standard defaults, while `CUSTOM` persists your selections in `user://pest_control.cfg` and displays non-default values in the paused Sandbox summary.
 - **Persistent articulated corpses:** Killed centipedes collapse into Jolt physics `RigidBody3D` ragdolls linked with `ConeTwistJoint3D`, knocked back by the killing shot.
 
 ## Controls
