@@ -88,22 +88,27 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 	var sync_fn := func() -> void:
 		_sync_revolver_controls(menu, cb_node, sl_node, persistence)
 
-	var switch_to_custom_if_needed := func() -> void:
+	var persist_displayed_and_switch := func(override_inf: Variant, override_ember: Variant) -> void:
+		if persistence != null:
+			var cur_inf: bool = bool(override_inf) if override_inf != null else (
+				bool(cb_node.call("get_value")) if (is_instance_valid(cb_node) and cb_node.has_method("get_value")) else false
+			)
+			var cur_ember: int = int(override_ember) if override_ember != null else (
+				roundi(float(sl_node.call("get_value"))) if (is_instance_valid(sl_node) and sl_node.has_method("get_value")) else Config.DEFAULT_AMMO_PER_EMBER
+			)
+			persistence.set_sandbox_infinite_ammo(cur_inf)
+			persistence.set_sandbox_ammo_per_ember(cur_ember)
 		if not _is_menu_on_custom(menu) and is_instance_valid(menu) and menu.has_method("user_modified_setting"):
 			menu.call("user_modified_setting")
 		sync_fn.call_deferred()
 
 	if is_instance_valid(cb_node) and cb_node.has_signal("value_changed"):
 		cb_node.connect("value_changed", func(val: bool) -> void:
-			if persistence != null:
-				persistence.set_sandbox_infinite_ammo(val)
-			switch_to_custom_if_needed.call()
+			persist_displayed_and_switch.call(val, null)
 		)
 	if is_instance_valid(sl_node) and sl_node.has_signal("value_changed"):
 		sl_node.connect("value_changed", func(val: float) -> void:
-			if persistence != null:
-				persistence.set_sandbox_ammo_per_ember(roundi(val))
-			switch_to_custom_if_needed.call()
+			persist_displayed_and_switch.call(null, roundi(val))
 		)
 
 	# Sync displayed values whenever the user clicks a preset button or switches tabs.

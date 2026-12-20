@@ -23,7 +23,7 @@ const CRANE_CLOSED_POS := Vector3(-0.011, -0.008, 0.003)
 const CRANE_OPEN_POS := Vector3(-0.026, -0.006, 0.003)
 const CRANE_OPEN_ROT_Z: float = 0.72
 const CLOSED_TOP_ANGLE: float = PI * 0.5
-const OPEN_LOAD_FRAME_ANGLE: float = deg_to_rad(105.0)
+const OPEN_LOAD_FRAME_ANGLE: float = deg_to_rad(165.0)
 const EJECTOR_BASE_Z: float = -0.086
 const EJECTOR_PUSH_Z: float = -0.056
 
@@ -134,8 +134,8 @@ func _build_procedural_revolver() -> void:
 	var dark_steel := _make_material(Color(0.09, 0.10, 0.11), 0.28, 0.76, 0.22)
 	var grip_wood := _make_material(Color(0.18, 0.11, 0.08), 0.0, 0.90, 0.15)
 	var brass_accent := _make_material(Color(0.55, 0.43, 0.20), 0.38, 0.62, 0.25)
-	_brass_loaded_mat = _make_material(Color(0.66, 0.53, 0.25), 0.46, 0.62, 0.20)
-	_brass_spent_mat = _make_material(Color(0.26, 0.20, 0.13), 0.25, 0.80, 0.15)
+	_brass_loaded_mat = _make_material(Color(0.48, 0.39, 0.19), 0.42, 0.64, 0.18)
+	_brass_spent_mat = _make_material(Color(0.20, 0.15, 0.10), 0.22, 0.82, 0.12)
 	var sight_tip := _make_material(Color(0.72, 0.70, 0.64), 0.10, 0.75, 0.20)
 
 	# --- Receiver / Frame ---
@@ -384,11 +384,11 @@ func play_dry_fire(next_chamber_idx: int = -1) -> void:
 		_recoil_tween.kill()
 	_recoil_tween = create_tween()
 	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.0085, -0.011) * VIEWMODEL_SCALE, 0.028).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.075, 0.0, 0.025), 0.028).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.014, -0.018) * VIEWMODEL_SCALE, 0.026).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.135, 0.015, 0.045), 0.026).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_recoil_tween.chain().set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.105).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.105).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func play_open_cylinder(duration: float, focus_chamber_idx: int = -1) -> void:
