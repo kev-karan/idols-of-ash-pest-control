@@ -39,7 +39,7 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 
 	# Tighten centipede list spacing slightly so REVOLVER has comfortable breathing room.
 	if centipede_root_var is BoxContainer:
-		centipede_root_var.add_theme_constant_override("separation", 2)
+		centipede_root_var.add_theme_constant_override("separation", 1)
 
 	# Mirror column L's PlayerSection + PlayerSettingsRoot layout so REVOLVER
 	# stays bottom-aligned with PLAYER whether CENTIPEDES is enabled or disabled.
@@ -89,6 +89,7 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 			sl_node.set("slider_step_size", 1.0)
 			settings_root.add_child(sl_node)
 
+	_configure_revolver_checkbox_layout(cb_node, sl_node)
 	right_col.add_child(header)
 	right_col.add_child(settings_root)
 	_align_revolver_settings_height(player_root, settings_root, cb_node, sl_node)
@@ -153,6 +154,37 @@ func _is_menu_on_custom(menu: Node) -> bool:
 	return menu.get("selected_balance_settings") == game.get("custom_balance_settings")
 
 
+func _configure_revolver_checkbox_layout(cb_node: Node, sl_node: Node) -> void:
+	if not (cb_node is Control and is_instance_valid(cb_node)):
+		return
+
+	# Align the checkbox X position with the HSlider track's left edge.
+	var target_label_w: float = 204.0
+	if sl_node is Container and is_instance_valid(sl_node):
+		var sl_name: Control = sl_node.get_node_or_null("Name") as Control
+		var sl_val: Control = sl_node.get_node_or_null("Value") as Control
+		if sl_name != null and sl_val != null and sl_name.custom_minimum_size.x > 0.0 and sl_val.custom_minimum_size.x > 0.0:
+			target_label_w = sl_name.custom_minimum_size.x + float(sl_node.get_theme_constant("separation")) + sl_val.custom_minimum_size.x
+
+	var cb_name: Control = cb_node.get_node_or_null("Name") as Control
+	if cb_name != null:
+		cb_name.custom_minimum_size.x = target_label_w
+
+	# Trim CheckBox vertical bloat from the inherited Button font_size (25) so the
+	# row matches the 22px checkbox icon height and REVOLVER aligns with PLAYER.
+	var cb_ctrl: CheckBox = cb_node.get_node_or_null("CheckBox") as CheckBox
+	if cb_ctrl != null:
+		cb_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cb_ctrl.add_theme_font_size_override("font_size", 1)
+		var empty_sb := StyleBoxEmpty.new()
+		empty_sb.content_margin_top = 0.0
+		empty_sb.content_margin_bottom = 0.0
+		empty_sb.content_margin_left = 0.0
+		empty_sb.content_margin_right = 0.0
+		for style_name in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			cb_ctrl.add_theme_stylebox_override(style_name, empty_sb)
+
+
 func _align_revolver_settings_height(player_root: Node, revolver_root: BoxContainer, cb_node: Node, sl_node: Node) -> void:
 	if not (player_root is Control and is_instance_valid(player_root)):
 		return
@@ -167,7 +199,7 @@ func _align_revolver_settings_height(player_root: Node, revolver_root: BoxContai
 	var cb_h: float = cb_node.get_combined_minimum_size().y
 	var sl_h: float = sl_node.get_combined_minimum_size().y
 	if player_h > 0.0 and cb_h > 0.0 and sl_h > 0.0:
-		revolver_root.add_theme_constant_override("separation", clampi(roundi(player_h - cb_h - sl_h), 0, 4))
+		revolver_root.add_theme_constant_override("separation", clampi(roundi(player_h - cb_h - sl_h), -2, 4))
 
 
 func _sync_revolver_controls(menu: Node, cb_node: Node, sl_node: Node, persistence: RefCounted) -> void:
