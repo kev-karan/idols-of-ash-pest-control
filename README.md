@@ -2,25 +2,31 @@
 
 A standalone, open-source mod for *Idols of Ash* (Godot 4.6, Double Precision, Jolt Physics) loaded purely through `override.cfg` and runtime autoload injection — no changes to the original `.pck`.
 
-## Overview (v0.2)
+## Overview (v0.3)
 
 Equips the player with a **classic 4-inch .38 6-shot revolver** to fight centipedes while preserving the game's minimalist atmosphere.
 
-- **Damage model:** 3 body shots or 1 headshot kills a centipede.
-- **Ammo (v0.2):** Infinite ammo with a crisp fire-rate cooldown (state architecture ready for reload and reserve ammo in future updates).
-- **Dynamic aim & ballistic spread:** Shots are sampled uniformly inside a real angular spread cone driven by base accuracy, live player stress/fear (with lingering decay), movement speed, airborne state, rapid-fire bloom with smooth recovery, and `Right Mouse Button` zoom tightening.
-- **Dynamic circle crosshair:** A minimal, pixel-crisp `640×360` hollow ring whose radius honestly reflects the active spread cone projected onto the live camera FOV, with subtle stress tremor and a restrained muted-crimson shift under high fear.
-- **Stress-coupled revolver sway:** Idle sway and subtle hand tremor scale gently with nearby danger and adrenaline.
-- **Persistent articulated corpses:** Killed centipedes collapse into Jolt physics `RigidBody3D` ragdolls linked with `ConeTwistJoint3D`, knocked back by the killing shot. Corpses never block the player or snag the grapple claw, and settle/freeze automatically to keep performance light.
-- **Diegetic feedback:** World-space dark ash/ichor impact bursts, segment flinch, grounded procedural audio (gunshot, draw/holster click, chitin body thud, shell-crack headshot), and subtle camera kick.
+- **Variable centipede HP:** Each centipede spawns with `3–6` HP (`1` body damage, `3` headshot damage), requiring `1–2` headshots or `3–6` body shots to kill. Non-lethal headshots trigger heavier recoil, shard bursts, and a distinct critical shell-crack sound.
+- **Finite ammo & Ember pickups:** Start with `6` loaded rounds in the cylinder and `0` reserve (uncapped reserve). Collecting map Embers grants `+2` reserve rounds by default (even at full health).
+- **Tactile manual reload & cylinder inspection:**
+  - Every chamber tracks `LOADED`, `SPENT`, or `EMPTY` state individually (visually reflected on the cylinder's brass rims and the on-demand HUD ring).
+  - Press **`R`** to swing the cylinder open. If all 6 chambers are spent, pressing `R` bulk-ejects all casings at once. Otherwise `R` inserts one round into an empty chamber, tactically swaps one spent casing for a fresh round, or ejects a spent casing when pockets are empty.
+  - Press **`LMB`** while the cylinder is open to snap it shut (auto-indexing to the next loaded chamber; never fires on the closing click). Pulling the trigger on an empty cylinder dry-fires.
+  - **Stress-driven reload:** High fear/stress slows reload actions, adds unsteady hand tremor on the tilted inspection pose, and introduces a chance of fumbling rounds with a metallic scrape sound.
+- **Kiln checkpoint persistence:** In Normal Campaign, saving at a Kiln snapshots exact per-chamber states and reserve ammo to `user://pest_control.cfg` (separate from vanilla saves) and restores them on respawn, `Restart at Checkpoint`, or `Continue`. All other modes start fresh at `6/0`.
+- **On-demand diegetic HUD:** No permanent ammo clutter. A minimal bottom-right 6-chamber ring and reserve count fade in only while the cylinder is open; a brief `+2` cue appears when collecting an Ember.
+- **Dynamic aim & circle crosshair:** Shots sample uniformly inside an angular spread cone driven by stress, movement, airborne state, bloom, and zoom FOV.
+- **Native Sandbox options:** Injects a `REVOLVER` section into the Sandbox Menu with **`Infinite Reserve`** (default `false`; cylinder still empties and requires manual reload) and **`Ammo per Ember`** (`0–6`, default `2`), persisted in `user://pest_control.cfg` and applied strictly in Sandbox mode.
+- **Persistent articulated corpses:** Killed centipedes collapse into Jolt physics `RigidBody3D` ragdolls linked with `ConeTwistJoint3D`, knocked back by the killing shot.
 
 ## Controls
 
 | Action | Input |
 | :--- | :--- |
 | Equip / Holster revolver | `Q` |
-| Fire (while equipped) | `Left Mouse Button` |
-| Zoom / Light ADS (existing) | `Right Mouse Button` |
+| Fire / Close open cylinder | `Left Mouse Button` |
+| Open cylinder / Eject / Insert round | `R` |
+| Zoom / Light ADS (existing, suppressed while cylinder is open) | `Right Mouse Button` |
 
 Grappling/climbing (`Left Mouse Button`) is unaffected while holstered.
 
@@ -43,9 +49,10 @@ file_logging/enable_file_logging=true
 
 ## Roadmap
 
-- **Upcoming:** 6-round cylinder reload (`R`), reserve ammo refilled by collecting map Embers, optional external `.glb` model and `.wav`/`.ogg` audio loading from disk.
+- **Upcoming:** Optional external `.glb` model and `.wav`/`.ogg` audio loading from disk.
 
 ## Repository Hygiene
 
 - Contains **no** proprietary game files or assets.
 - Contains **no** static references to game-defined `class_name` types (runtime duck typing only).
+- Never modifies `user://custom_balance_user_settings.tres` or vanilla save files.
