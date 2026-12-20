@@ -490,10 +490,12 @@ func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: boo
 				targets.append(n)
 
 	var dir: Vector3 = hit_info.get("direction", Vector3.FORWARD)
-	var jolt_strength: float = (0.72 if is_nonlethal_headshot else 0.48) if is_headshot else 0.34
-	var twist_amp: float = 0.24 if is_nonlethal_headshot else 0.14
+	var jolt_strength: float = (0.52 if is_nonlethal_headshot else 0.40) if is_headshot else 0.28
+	var twist_amp: float = (0.18 if is_nonlethal_headshot else 0.13) if is_headshot else 0.11
 
 	for target in targets:
+		if not target.is_inside_tree():
+			continue
 		if not target.has_meta(Config.META_BASE_TRANSFORM):
 			target.set_meta(Config.META_BASE_TRANSFORM, target.transform)
 		var base_xform: Transform3D = target.get_meta(Config.META_BASE_TRANSFORM)
@@ -505,13 +507,11 @@ func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: boo
 		var jolted_pos: Vector3 = base_xform.origin + local_dir * jolt_strength
 		var jolted_basis: Basis = base_xform.basis.rotated(Vector3.UP, randf_range(-twist_amp, twist_amp)).rotated(Vector3.RIGHT, randf_range(-twist_amp * 0.85, twist_amp * 0.85))
 
-		var tw: Tween = create_tween()
-		tw.set_parallel(true)
+		var tw: Tween = target.create_tween()
 		tw.tween_property(target, "position", jolted_pos, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.tween_property(target, "basis", jolted_basis, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.chain().set_parallel(true)
+		tw.parallel().tween_property(target, "basis", jolted_basis, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		tw.tween_property(target, "position", base_xform.origin, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(target, "basis", base_xform.basis, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(target, "basis", base_xform.basis, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _kill_centipede(centipede: Node3D, hit_info: Dictionary, is_headshot: bool) -> void:
