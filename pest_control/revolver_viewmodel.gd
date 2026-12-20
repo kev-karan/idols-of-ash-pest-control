@@ -383,12 +383,10 @@ func play_dry_fire(next_chamber_idx: int = -1) -> void:
 	if _recoil_tween and _recoil_tween.is_valid():
 		_recoil_tween.kill()
 	_recoil_tween = create_tween()
-	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.014, -0.018) * VIEWMODEL_SCALE, 0.026).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.135, 0.015, 0.045), 0.026).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_recoil_tween.chain().set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.105).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.105).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.005, -0.008) * VIEWMODEL_SCALE, 0.025).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(-0.048, 0.008, 0.025), 0.025).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func play_open_cylinder(duration: float, focus_chamber_idx: int = -1) -> void:
@@ -447,12 +445,10 @@ func play_bulk_eject(duration: float) -> void:
 	if _recoil_tween and _recoil_tween.is_valid():
 		_recoil_tween.kill()
 	_recoil_tween = create_tween()
-	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.42, -0.06, 0.08), dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.015, 0.018) * VIEWMODEL_SCALE, dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_recoil_tween.chain().set_parallel(true)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.28, -0.05, 0.06), dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3(0.0, 0.010, 0.012) * VIEWMODEL_SCALE, dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func play_insert_round(duration: float, chamber_idx: int, fumbled: bool) -> void:
@@ -470,12 +466,10 @@ func play_insert_round(duration: float, chamber_idx: int, fumbled: bool) -> void
 		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
-		_recoil_tween.set_parallel(true)
 		_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.012, 0.010) * VIEWMODEL_SCALE, dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.06, 0.03, -0.05), dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_recoil_tween.chain().set_parallel(true)
+		_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(-0.06, 0.03, -0.05), dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func play_swap_round(duration: float, chamber_idx: int, fumbled: bool) -> void:
@@ -569,13 +563,10 @@ func play_fire(next_chamber_idx: int = -1) -> void:
 
 	# Sharp kick back and muzzle flip up, then weighted settle back to center.
 	_recoil_tween = create_tween()
-	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.018, 0.056) * VIEWMODEL_SCALE, 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.32, randf_range(-0.025, 0.025), roll_sign * 0.055), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-
-	_recoil_tween.chain().set_parallel(true)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.014, 0.038) * VIEWMODEL_SCALE, 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(0.22, randf_range(-0.020, 0.020), roll_sign * 0.045), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	# Advance the 6-shot cylinder one chamber.
 	if next_chamber_idx >= 0:

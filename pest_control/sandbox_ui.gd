@@ -99,8 +99,7 @@ func try_inject_into_sandbox_menu(menu: Node, persistence: RefCounted) -> void:
 			persistence.set_sandbox_infinite_ammo(cur_inf)
 			persistence.set_sandbox_ammo_per_ember(cur_ember)
 		if not _is_menu_on_custom(menu) and is_instance_valid(menu) and menu.has_method("user_modified_setting"):
-			menu.call("user_modified_setting")
-		sync_fn.call_deferred()
+			menu.call_deferred("user_modified_setting")
 
 	if is_instance_valid(cb_node) and cb_node.has_signal("value_changed"):
 		cb_node.connect("value_changed", func(val: bool) -> void:
