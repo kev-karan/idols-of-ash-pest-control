@@ -4,24 +4,46 @@ extends RefCounted
 # Classic 4-inch .38 6-shot service revolver balance & feel constants.
 
 # --- Damage & Centipede HP ---
-const CENTIPEDE_MAX_HP: int = 3
+const CENTIPEDE_MIN_HP: int = 3
+const CENTIPEDE_MAX_HP: int = 6
 const BODY_SHOT_DAMAGE: int = 1
 const HEADSHOT_DAMAGE: int = 3
 
 # --- Ballistics & Fire Rate ---
 const FIRE_COOLDOWN_SEC: float = 0.34
+const DRY_FIRE_COOLDOWN_SEC: float = 0.24
 const MAX_RANGE: float = 250.0
 
-# --- Ammo (v0.1 infinite; structured for future cylinder reload & pickups) ---
-const INFINITE_AMMO: bool = true
+# --- Ammo & Manual Reload (v0.3) ---
 const CYLINDER_CAPACITY: int = 6
-const STARTING_RESERVE_AMMO: int = 12
-const AMMO_PER_HEALTH_PICKUP: int = 6
-const RELOAD_DURATION_SEC: float = 1.6
+const STARTING_LOADED_ROUNDS: int = 6
+const STARTING_RESERVE_AMMO: int = 0
+const DEFAULT_AMMO_PER_EMBER: int = 2
+const SANDBOX_AMMO_PER_EMBER_MIN: int = 0
+const SANDBOX_AMMO_PER_EMBER_MAX: int = 6
+const RELOAD_OPEN_DURATION: float = 0.24
+const RELOAD_BULK_EJECT_DURATION: float = 0.35
+const RELOAD_INSERT_DURATION: float = 0.36
+const RELOAD_SWAP_DURATION: float = 0.46
+const RELOAD_EJECT_ONE_DURATION: float = 0.28
+const RELOAD_CLOSE_DURATION: float = 0.22
+const RELOAD_STRESS_START: float = 0.45
+const RELOAD_STRESS_MAX_SLOWDOWN: float = 1.55
+const RELOAD_FUMBLE_MAX_CHANCE: float = 0.42
+const RELOAD_FUMBLE_EXTRA_MIN: float = 0.18
+const RELOAD_FUMBLE_EXTRA_MAX: float = 0.26
+const RELOAD_HUD_HOLD_SEC: float = 0.50
+const RELOAD_HUD_FADE_IN_SEC: float = 0.16
+const RELOAD_HUD_FADE_OUT_SEC: float = 0.42
+const PICKUP_CUE_DURATION_SEC: float = 1.80
+
+# --- Persistence ---
+const PERSISTENCE_CONFIG_PATH: String = "user://pest_control.cfg"
+const VANILLA_SAVE_PATH: String = "user://saved_game_data.tres"
 
 # --- Controls ---
 const TOGGLE_EQUIP_KEY: int = KEY_Q
-const RELOAD_KEY: int = KEY_R  # Reserved for future reload support
+const RELOAD_KEY: int = KEY_R
 
 # --- Physics Layers ---
 const WORLD_COLLISION_MASK: int = 1
