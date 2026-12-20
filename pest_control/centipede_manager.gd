@@ -104,7 +104,8 @@ func _try_hook_centipede(centipede: Node) -> void:
 		return
 
 	centipede.set_meta(Config.META_HOOKED, true)
-	centipede.set_meta(Config.META_HP, Config.CENTIPEDE_MAX_HP)
+	var rolled_hp: int = randi_range(Config.CENTIPEDE_MIN_HP, Config.CENTIPEDE_MAX_HP)
+	centipede.set_meta(Config.META_HP, rolled_hp)
 	centipede.set_meta(Config.META_DEAD, false)
 
 	var hitboxes: Array[Area3D] = []
@@ -356,22 +357,24 @@ func apply_hit(hit_info: Dictionary) -> Dictionary:
 	var remaining_hp: int = maxi(0, current_hp - damage)
 	centipede.set_meta(Config.META_HP, remaining_hp)
 
-	_spawn_impact_burst(hit_info["position"], hit_info["normal"], is_headshot)
-
 	var is_kill: bool = remaining_hp <= 0
+	var is_nonlethal_headshot: bool = is_headshot and not is_kill
+	_spawn_impact_burst(hit_info["position"], hit_info["normal"], is_headshot, is_nonlethal_headshot)
+
 	if is_kill:
 		_kill_centipede(centipede, hit_info, is_headshot)
 	else:
-		_flinch_struck_part(centipede, hit_info, is_headshot)
+		_flinch_struck_part(centipede, hit_info, is_headshot, is_nonlethal_headshot)
 
 	return {
 		"is_headshot": is_headshot,
+		"is_nonlethal_headshot": is_nonlethal_headshot,
 		"is_kill": is_kill,
 		"remaining_hp": remaining_hp,
 	}
 
 
-func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> void:
+func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool, is_nonlethal_headshot: bool = false) -> void:
 	var scene: Node = get_tree().current_scene
 	if scene == null:
 		return
@@ -389,11 +392,11 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	ash.emitting = false
 	ash.one_shot = true
 	ash.explosiveness = 0.95
-	ash.amount = 38 if is_headshot else 20
-	ash.lifetime = 0.76 if is_headshot else 0.58
+	ash.amount = (46 if is_nonlethal_headshot else 38) if is_headshot else 20
+	ash.lifetime = 0.82 if is_nonlethal_headshot else (0.76 if is_headshot else 0.58)
 	ash.mesh = _ash_mesh
 	ash.direction = Vector3(0.0, 0.25, -1.0)
-	ash.spread = 74.0 if is_headshot else 52.0
+	ash.spread = (82.0 if is_nonlethal_headshot else 74.0) if is_headshot else 52.0
 	ash.gravity = Vector3(0.0, -9.5, 0.0)
 	ash.initial_velocity_min = 3.5 if is_headshot else 2.4
 	ash.initial_velocity_max = 12.0 if is_headshot else 6.8
@@ -413,11 +416,11 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	ichor.emitting = false
 	ichor.one_shot = true
 	ichor.explosiveness = 0.96
-	ichor.amount = 30 if is_headshot else 14
-	ichor.lifetime = 0.72 if is_headshot else 0.55
+	ichor.amount = (38 if is_nonlethal_headshot else 30) if is_headshot else 14
+	ichor.lifetime = 0.78 if is_nonlethal_headshot else (0.72 if is_headshot else 0.55)
 	ichor.mesh = _ichor_mesh
 	ichor.direction = Vector3(0.0, 0.35, -1.0)
-	ichor.spread = 78.0 if is_headshot else 58.0
+	ichor.spread = (84.0 if is_nonlethal_headshot else 78.0) if is_headshot else 58.0
 	ichor.gravity = Vector3(0.0, -15.5, 0.0)
 	ichor.initial_velocity_min = 4.0 if is_headshot else 2.6
 	ichor.initial_velocity_max = 12.0 if is_headshot else 7.4
@@ -436,8 +439,8 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 		sparks.emitting = false
 		sparks.one_shot = true
 		sparks.explosiveness = 1.0
-		sparks.amount = 16
-		sparks.lifetime = 0.22
+		sparks.amount = 22 if is_nonlethal_headshot else 16
+		sparks.lifetime = 0.26 if is_nonlethal_headshot else 0.22
 		sparks.mesh = _spark_mesh
 		sparks.direction = Vector3(0.0, 0.2, -1.0)
 		sparks.spread = 75.0
@@ -452,9 +455,9 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	# Brief world-space flash illuminating the struck carapace in dark arenas.
 	var impact_light := OmniLight3D.new()
 	impact_light.light_color = Color(0.95, 0.65, 0.32) if is_headshot else Color(0.72, 0.62, 0.50)
-	impact_light.light_energy = 1.05 if is_headshot else 0.35
+	impact_light.light_energy = (1.35 if is_nonlethal_headshot else 1.05) if is_headshot else 0.35
 	impact_light.light_specular = 0.20
-	impact_light.omni_range = 5.0 if is_headshot else 3.5
+	impact_light.omni_range = (5.6 if is_nonlethal_headshot else 5.0) if is_headshot else 3.5
 	impact_light.shadow_enabled = false
 	impact_light.light_volumetric_fog_energy = 0.25
 	burst_root.add_child(impact_light)
@@ -468,7 +471,7 @@ func _spawn_impact_burst(pos: Vector3, normal: Vector3, is_headshot: bool) -> vo
 	)
 
 
-func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: bool) -> void:
+func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: bool, is_nonlethal_headshot: bool = false) -> void:
 	# Flinch child visual nodes rather than section.root, because the game's
 	# _process() overwrites section.root.global_position/rotation every frame.
 	var targets: Array[Node3D] = []
@@ -487,9 +490,12 @@ func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: boo
 				targets.append(n)
 
 	var dir: Vector3 = hit_info.get("direction", Vector3.FORWARD)
-	var jolt_strength: float = 0.48 if is_headshot else 0.34
+	var jolt_strength: float = (0.52 if is_nonlethal_headshot else 0.40) if is_headshot else 0.28
+	var twist_amp: float = (0.18 if is_nonlethal_headshot else 0.13) if is_headshot else 0.11
 
 	for target in targets:
+		if not target.is_inside_tree():
+			continue
 		if not target.has_meta(Config.META_BASE_TRANSFORM):
 			target.set_meta(Config.META_BASE_TRANSFORM, target.transform)
 		var base_xform: Transform3D = target.get_meta(Config.META_BASE_TRANSFORM)
@@ -499,15 +505,13 @@ func _flinch_struck_part(centipede: Node, hit_info: Dictionary, is_headshot: boo
 			local_dir = (parent_node.global_basis.inverse() * dir).normalized()
 
 		var jolted_pos: Vector3 = base_xform.origin + local_dir * jolt_strength
-		var jolted_basis: Basis = base_xform.basis.rotated(Vector3.UP, randf_range(-0.14, 0.14)).rotated(Vector3.RIGHT, randf_range(-0.12, 0.12))
+		var jolted_basis: Basis = base_xform.basis.rotated(Vector3.UP, randf_range(-twist_amp, twist_amp)).rotated(Vector3.RIGHT, randf_range(-twist_amp * 0.85, twist_amp * 0.85))
 
-		var tw: Tween = create_tween()
-		tw.set_parallel(true)
+		var tw: Tween = target.create_tween()
 		tw.tween_property(target, "position", jolted_pos, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.tween_property(target, "basis", jolted_basis, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.chain().set_parallel(true)
+		tw.parallel().tween_property(target, "basis", jolted_basis, 0.045).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		tw.tween_property(target, "position", base_xform.origin, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(target, "basis", base_xform.basis, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(target, "basis", base_xform.basis, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _kill_centipede(centipede: Node3D, hit_info: Dictionary, is_headshot: bool) -> void:
@@ -562,7 +566,7 @@ func _decrement_world_centipede_quota() -> void:
 	var env_node: Node = _find_world_environment_with_quota(scene)
 	if env_node != null:
 		var count: int = int(env_node.get("_original_count_of_centipedes_in_level"))
-		env_node.set("_original_count_of_centipedes_in_level", maxi(0, count - 1))
+		env_node.set("_original_count_of_centipedes_in_level", count - 1)
 
 
 func _find_world_environment_with_quota(node: Node) -> Node:

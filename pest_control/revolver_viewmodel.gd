@@ -14,22 +14,39 @@ const HIP_POS := Vector3(0.145, -0.125, -0.285) * VIEWMODEL_SCALE
 const HIP_ROT := Vector3(0.015, 0.035, 0.0)
 const ADS_POS := Vector3(0.048, -0.092, -0.245) * VIEWMODEL_SCALE
 const ADS_ROT := Vector3(0.008, 0.012, 0.0)
+const RELOAD_POS := Vector3(0.032, -0.088, -0.230) * VIEWMODEL_SCALE
+const RELOAD_ROT := Vector3(0.18, 0.42, -0.44)
 const HOLSTER_OFFSET := Vector3(0.03, -0.26, 0.07) * VIEWMODEL_SCALE
 const HOLSTER_ROT := Vector3(-0.78, 0.14, -0.18)
+
+const CRANE_CLOSED_POS := Vector3(-0.011, -0.008, 0.003)
+const CRANE_OPEN_POS := Vector3(-0.026, -0.006, 0.003)
+const CRANE_OPEN_ROT_Z: float = 0.72
+const CLOSED_TOP_ANGLE: float = PI * 0.5
+const OPEN_LOAD_FRAME_ANGLE: float = deg_to_rad(165.0)
+const EJECTOR_BASE_Z: float = -0.086
+const EJECTOR_PUSH_Z: float = -0.056
 
 const EQUIP_DURATION := 0.22
 const HOLSTER_DURATION := 0.18
 
 var _recoil_pivot: Node3D
 var _mesh_root: Node3D
+var _cylinder_crane_pivot: Node3D
 var _cylinder_pivot: Node3D
+var _ejector_rod_mesh: MeshInstance3D
 var _hammer_pivot: Node3D
 var _muzzle_point: Marker3D
 var _muzzle_light: OmniLight3D
 var _muzzle_flash: Node3D
 
+var _brass_loaded_mat: StandardMaterial3D
+var _brass_spent_mat: StandardMaterial3D
+var _rim_meshes: Array[MeshInstance3D] = []
+
 var _draw_progress: float = 0.0
 var _ads_blend: float = 0.0
+var _reload_blend: float = 0.0
 var _sway_time: float = 0.0
 var _tremor_time: float = 0.0
 var _bob_phase: float = 0.0
@@ -40,6 +57,9 @@ var _draw_tween: Tween
 var _recoil_tween: Tween
 var _flash_tween: Tween
 var _cylinder_tween: Tween
+var _crane_tween: Tween
+var _reload_pose_tween: Tween
+var _ejector_tween: Tween
 var _hammer_tween: Tween
 
 
@@ -114,6 +134,8 @@ func _build_procedural_revolver() -> void:
 	var dark_steel := _make_material(Color(0.09, 0.10, 0.11), 0.28, 0.76, 0.22)
 	var grip_wood := _make_material(Color(0.18, 0.11, 0.08), 0.0, 0.90, 0.15)
 	var brass_accent := _make_material(Color(0.55, 0.43, 0.20), 0.38, 0.62, 0.25)
+	_brass_loaded_mat = _make_material(Color(0.48, 0.39, 0.19), 0.42, 0.64, 0.18)
+	_brass_spent_mat = _make_material(Color(0.20, 0.15, 0.10), 0.22, 0.82, 0.12)
 	var sight_tip := _make_material(Color(0.72, 0.70, 0.64), 0.10, 0.75, 0.20)
 
 	# --- Receiver / Frame ---
@@ -130,15 +152,21 @@ func _build_procedural_revolver() -> void:
 	# Rear grip tang backstrap
 	_add_box(_mesh_root, "Backstrap", Vector3(0.019, 0.026, 0.022), Vector3(0.0, 0.009, 0.050), dark_steel, Vector3(-0.22, 0.0, 0.0))
 
-	# --- Rotating 6-Shot Cylinder ---
+	# --- Rotating 6-Shot Cylinder on Swing-Out Crane ---
+	_cylinder_crane_pivot = Node3D.new()
+	_cylinder_crane_pivot.name = "CylinderCranePivot"
+	_cylinder_crane_pivot.position = CRANE_CLOSED_POS
+	_mesh_root.add_child(_cylinder_crane_pivot)
+
 	_cylinder_pivot = Node3D.new()
 	_cylinder_pivot.name = "CylinderPivot"
-	_cylinder_pivot.position = Vector3(0.0, 0.0145, 0.003)
-	_mesh_root.add_child(_cylinder_pivot)
+	_cylinder_pivot.position = Vector3(0.011, 0.0225, 0.0)
+	_cylinder_crane_pivot.add_child(_cylinder_pivot)
 
 	_add_cylinder(_cylinder_pivot, "CylinderBody", 0.0175, 0.042, Vector3.ZERO, blued_steel, Vector3(PI * 0.5, 0.0, 0.0), 18)
 	_add_cylinder(_cylinder_pivot, "CylinderPin", 0.0045, 0.052, Vector3(0.0, 0.0, -0.004), dark_steel, Vector3(PI * 0.5, 0.0, 0.0), 10)
 
+	_rim_meshes.clear()
 	for i in 6:
 		var angle: float = (TAU / 6.0) * float(i)
 		var flute_offset := Vector3(cos(angle) * 0.0168, sin(angle) * 0.0168, 0.002)
@@ -146,7 +174,8 @@ func _build_procedural_revolver() -> void:
 
 		var rim_angle: float = angle + (TAU / 12.0)
 		var rim_offset := Vector3(cos(rim_angle) * 0.0102, sin(rim_angle) * 0.0102, 0.0215)
-		_add_cylinder(_cylinder_pivot, "Rim_%d" % i, 0.0042, 0.0025, rim_offset, brass_accent, Vector3(PI * 0.5, 0.0, 0.0), 8)
+		var rim: MeshInstance3D = _add_cylinder(_cylinder_pivot, "Rim_%d" % i, 0.0042, 0.0025, rim_offset, _brass_loaded_mat, Vector3(PI * 0.5, 0.0, 0.0), 8)
+		_rim_meshes.append(rim)
 
 	# --- 4-inch Barrel, Top Rib & Underlug / Ejector Shroud ---
 	_add_cylinder(_mesh_root, "Barrel", 0.0088, 0.118, Vector3(0.0, 0.026, -0.095), blued_steel, Vector3(PI * 0.5, 0.0, 0.0), 14)
@@ -156,7 +185,7 @@ func _build_procedural_revolver() -> void:
 	_add_box(_mesh_root, "BarrelRib", Vector3(0.0095, 0.0065, 0.114), Vector3(0.0, 0.0365, -0.093), dark_steel)
 	# Full-length underlug housing / ejector shroud
 	_add_box(_mesh_root, "Underlug", Vector3(0.0125, 0.0155, 0.094), Vector3(0.0, 0.0125, -0.083), blued_steel)
-	_add_cylinder(_mesh_root, "EjectorRod", 0.0042, 0.098, Vector3(0.0, 0.0105, -0.086), dark_steel, Vector3(PI * 0.5, 0.0, 0.0), 10)
+	_ejector_rod_mesh = _add_cylinder(_mesh_root, "EjectorRod", 0.0042, 0.098, Vector3(0.0, 0.0105, EJECTOR_BASE_Z), dark_steel, Vector3(PI * 0.5, 0.0, 0.0), 10)
 
 	# --- Sights ---
 	# Ramped front sight blade
@@ -277,10 +306,220 @@ func _create_muzzle_flash_texture() -> ImageTexture:
 func replace_visual_mesh(scene_root: Node3D) -> void:
 	for child in _mesh_root.get_children():
 		child.queue_free()
+	_cylinder_crane_pivot = null
 	_cylinder_pivot = null
+	_ejector_rod_mesh = null
 	_hammer_pivot = null
+	_rim_meshes.clear()
 	if is_instance_valid(scene_root):
 		_mesh_root.add_child(scene_root)
+
+
+func _chamber_local_angle(idx: int) -> float:
+	var wrapped: int = posmod(idx, Config.CYLINDER_CAPACITY)
+	return (TAU / float(Config.CYLINDER_CAPACITY)) * float(wrapped) + (TAU / 12.0)
+
+
+func _target_rot_z_for_closed_chamber(idx: int) -> float:
+	return CLOSED_TOP_ANGLE - _chamber_local_angle(idx)
+
+
+func _target_rot_z_for_open_chamber(idx: int) -> float:
+	return OPEN_LOAD_FRAME_ANGLE - CRANE_OPEN_ROT_Z - _chamber_local_angle(idx)
+
+
+func _rotate_cylinder_to(target_angle: float, duration: float, prefer_clockwise: bool = false) -> void:
+	if not is_instance_valid(_cylinder_pivot):
+		return
+	if _cylinder_tween and _cylinder_tween.is_valid():
+		_cylinder_tween.kill()
+	var delta_angle: float = wrapf(target_angle - _cylinder_angle, -PI, PI)
+	if prefer_clockwise and delta_angle > 0.01 and absf(delta_angle - PI) < 0.15:
+		delta_angle -= TAU
+	_cylinder_angle += delta_angle
+	_cylinder_tween = create_tween()
+	_cylinder_tween.tween_property(_cylinder_pivot, "rotation:z", _cylinder_angle, maxf(0.05, duration)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func sync_chambers(chambers: Array[int], cylinder_index: int = -1, snap_angle: bool = false) -> void:
+	for i in _rim_meshes.size():
+		var rim: MeshInstance3D = _rim_meshes[i]
+		if not is_instance_valid(rim):
+			continue
+		var state: int = chambers[i] if i < chambers.size() else 0
+		if state == 0:  # EMPTY
+			rim.visible = false
+		elif state == 1:  # LOADED
+			rim.visible = true
+			rim.material_override = _brass_loaded_mat
+		else:  # SPENT
+			rim.visible = true
+			rim.material_override = _brass_spent_mat
+
+	if snap_angle and cylinder_index >= 0 and is_instance_valid(_cylinder_pivot):
+		if _cylinder_tween and _cylinder_tween.is_valid():
+			_cylinder_tween.kill()
+		_cylinder_angle = _target_rot_z_for_closed_chamber(cylinder_index)
+		_cylinder_pivot.rotation.z = _cylinder_angle
+
+
+func play_dry_fire(next_chamber_idx: int = -1) -> void:
+	if _hammer_tween and _hammer_tween.is_valid():
+		_hammer_tween.kill()
+	if is_instance_valid(_hammer_pivot):
+		_hammer_tween = create_tween()
+		_hammer_tween.tween_property(_hammer_pivot, "rotation:x", -0.65, 0.018).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		_hammer_tween.tween_property(_hammer_pivot, "rotation:x", 0.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if next_chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_closed_chamber(next_chamber_idx), 0.08, true)
+	elif is_instance_valid(_cylinder_pivot):
+		if _cylinder_tween and _cylinder_tween.is_valid():
+			_cylinder_tween.kill()
+		_cylinder_angle -= TAU / float(Config.CYLINDER_CAPACITY)
+		_cylinder_tween = create_tween()
+		_cylinder_tween.tween_property(_cylinder_pivot, "rotation:z", _cylinder_angle, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.005, -0.008) * VIEWMODEL_SCALE, 0.025).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(-0.048, 0.008, 0.025), 0.025).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_open_cylinder(duration: float, focus_chamber_idx: int = -1) -> void:
+	var dur: float = maxf(0.08, duration)
+	if _reload_pose_tween and _reload_pose_tween.is_valid():
+		_reload_pose_tween.kill()
+	_reload_pose_tween = create_tween()
+	_reload_pose_tween.tween_property(self, "_reload_blend", 1.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if is_instance_valid(_cylinder_crane_pivot):
+		if _crane_tween and _crane_tween.is_valid():
+			_crane_tween.kill()
+		_crane_tween = create_tween()
+		_crane_tween.set_parallel(true)
+		_crane_tween.tween_property(_cylinder_crane_pivot, "position", CRANE_OPEN_POS, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_crane_tween.tween_property(_cylinder_crane_pivot, "rotation:z", CRANE_OPEN_ROT_Z, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	if focus_chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_open_chamber(focus_chamber_idx), dur * 0.9, false)
+
+
+func play_close_cylinder(duration: float, target_chamber_idx: int = -1) -> void:
+	var dur: float = maxf(0.08, duration)
+	if is_instance_valid(_cylinder_crane_pivot):
+		if _crane_tween and _crane_tween.is_valid():
+			_crane_tween.kill()
+		_crane_tween = create_tween()
+		_crane_tween.set_parallel(true)
+		_crane_tween.tween_property(_cylinder_crane_pivot, "position", CRANE_CLOSED_POS, dur * 0.72).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		_crane_tween.tween_property(_cylinder_crane_pivot, "rotation:z", 0.0, dur * 0.72).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+
+	if target_chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_closed_chamber(target_chamber_idx), dur * 0.75, false)
+
+	if _reload_pose_tween and _reload_pose_tween.is_valid():
+		_reload_pose_tween.kill()
+	_reload_pose_tween = create_tween()
+	_reload_pose_tween.tween_property(self, "_reload_blend", 0.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(_recoil_pivot, "rotation:z", 0.11, dur * 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation:z", 0.0, dur * 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_bulk_eject(duration: float) -> void:
+	var dur: float = maxf(0.14, duration)
+	if is_instance_valid(_ejector_rod_mesh):
+		if _ejector_tween and _ejector_tween.is_valid():
+			_ejector_tween.kill()
+		_ejector_tween = create_tween()
+		_ejector_tween.tween_property(_ejector_rod_mesh, "position:z", EJECTOR_PUSH_Z, dur * 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_ejector_tween.tween_property(_ejector_rod_mesh, "position:z", EJECTOR_BASE_Z, dur * 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.28, -0.05, 0.06), dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3(0.0, 0.010, 0.012) * VIEWMODEL_SCALE, dur * 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func play_insert_round(duration: float, chamber_idx: int, fumbled: bool) -> void:
+	var dur: float = maxf(0.14, duration)
+	if chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_open_chamber(chamber_idx), dur * 0.45, true)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	if fumbled:
+		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.08, 0.09, -0.14), dur * 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.07, -0.07, 0.11), dur * 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.016, 0.012) * VIEWMODEL_SCALE, dur * 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.parallel().tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, -0.012, 0.010) * VIEWMODEL_SCALE, dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(-0.06, 0.03, -0.05), dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func play_swap_round(duration: float, chamber_idx: int, fumbled: bool) -> void:
+	var dur: float = maxf(0.18, duration)
+	if chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_open_chamber(chamber_idx), dur * 0.48, true)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	# Quick casing flick-out then round press-in (with slip jolt on fumble).
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.18, -0.06, 0.09), dur * 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if fumbled:
+		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.09, 0.11, -0.15), dur * 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.06, -0.05, 0.09), dur * 0.18).set_trans(Tween.TRANS_SINE)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(-0.08, 0.03, -0.05), dur * 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func play_eject_one(duration: float, chamber_idx: int) -> void:
+	var dur: float = maxf(0.12, duration)
+	if chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_open_chamber(chamber_idx), dur * 0.45, true)
+	if is_instance_valid(_ejector_rod_mesh):
+		if _ejector_tween and _ejector_tween.is_valid():
+			_ejector_tween.kill()
+		_ejector_tween = create_tween()
+		_ejector_tween.tween_property(_ejector_rod_mesh, "position:z", EJECTOR_PUSH_Z * 0.85, dur * 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_ejector_tween.tween_property(_ejector_rod_mesh, "position:z", EJECTOR_BASE_Z, dur * 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if _recoil_tween and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.18, -0.04, 0.06), dur * 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, dur * 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func reset_reload_pose() -> void:
+	if _reload_pose_tween and _reload_pose_tween.is_valid():
+		_reload_pose_tween.kill()
+	if _crane_tween and _crane_tween.is_valid():
+		_crane_tween.kill()
+	if _ejector_tween and _ejector_tween.is_valid():
+		_ejector_tween.kill()
+	_reload_blend = 0.0
+	if is_instance_valid(_cylinder_crane_pivot):
+		_cylinder_crane_pivot.position = CRANE_CLOSED_POS
+		_cylinder_crane_pivot.rotation = Vector3.ZERO
+	if is_instance_valid(_ejector_rod_mesh):
+		_ejector_rod_mesh.position.z = EJECTOR_BASE_Z
 
 
 func get_draw_progress() -> float:
@@ -314,7 +553,7 @@ func set_equipped(equipped: bool, instant: bool = false) -> void:
 		)
 
 
-func play_fire() -> void:
+func play_fire(next_chamber_idx: int = -1) -> void:
 	if _recoil_tween and _recoil_tween.is_valid():
 		_recoil_tween.kill()
 
@@ -324,19 +563,18 @@ func play_fire() -> void:
 
 	# Sharp kick back and muzzle flip up, then weighted settle back to center.
 	_recoil_tween = create_tween()
-	_recoil_tween.set_parallel(true)
-	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.018, 0.056) * VIEWMODEL_SCALE, 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3(0.32, randf_range(-0.025, 0.025), roll_sign * 0.055), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-
-	_recoil_tween.chain().set_parallel(true)
+	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3(0.0, 0.014, 0.038) * VIEWMODEL_SCALE, 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3(0.22, randf_range(-0.020, 0.020), roll_sign * 0.045), 0.042).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_recoil_tween.tween_property(_recoil_pivot, "position", Vector3.ZERO, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.parallel().tween_property(_recoil_pivot, "rotation", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	# Advance the 6-shot cylinder one chamber.
-	if is_instance_valid(_cylinder_pivot):
+	if next_chamber_idx >= 0:
+		_rotate_cylinder_to(_target_rot_z_for_closed_chamber(next_chamber_idx), 0.095, true)
+	elif is_instance_valid(_cylinder_pivot):
 		if _cylinder_tween and _cylinder_tween.is_valid():
 			_cylinder_tween.kill()
-		_cylinder_angle += TAU / float(Config.CYLINDER_CAPACITY)
+		_cylinder_angle -= TAU / float(Config.CYLINDER_CAPACITY)
 		_cylinder_tween = create_tween()
 		_cylinder_tween.tween_property(_cylinder_pivot, "rotation:z", _cylinder_angle, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -412,8 +650,10 @@ func update_motion(delta: float, is_zoomed: bool, player_velocity: Vector3, is_o
 
 
 func _apply_pose(motion_pos: Vector3, motion_rot: Vector3) -> void:
-	var active_pos: Vector3 = HIP_POS.lerp(ADS_POS, _ads_blend) + motion_pos
-	var active_rot: Vector3 = HIP_ROT.lerp(ADS_ROT, _ads_blend) + motion_rot
+	var base_pos: Vector3 = HIP_POS.lerp(ADS_POS, _ads_blend)
+	var base_rot: Vector3 = HIP_ROT.lerp(ADS_ROT, _ads_blend)
+	var active_pos: Vector3 = base_pos.lerp(RELOAD_POS, _reload_blend) + motion_pos
+	var active_rot: Vector3 = base_rot.lerp(RELOAD_ROT, _reload_blend) + motion_rot
 	var holstered_pos: Vector3 = active_pos + HOLSTER_OFFSET
 	var holstered_rot: Vector3 = active_rot + HOLSTER_ROT
 
@@ -431,3 +671,4 @@ func _reset_transient_fx() -> void:
 	if _recoil_pivot:
 		_recoil_pivot.position = Vector3.ZERO
 		_recoil_pivot.rotation = Vector3.ZERO
+	reset_reload_pose()

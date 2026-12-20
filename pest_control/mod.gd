@@ -1,10 +1,12 @@
 extends Node
 
-# Pest Control - Autoload Entry Point & Orchestrator (v0.2)
+# Pest Control - Autoload Entry Point & Orchestrator (v0.3)
 # Duck-typed integration with Idols of Ash via override.cfg autoload injection.
 # Zero static references to game-defined class_name types.
 
 const Config = preload("res://pest_control/config.gd")
+const PersistenceScript = preload("res://pest_control/persistence.gd")
+const SandboxUiScript = preload("res://pest_control/sandbox_ui.gd")
 const WeaponStateScript = preload("res://pest_control/weapon_state.gd")
 const AimSpreadScript = preload("res://pest_control/aim_spread.gd")
 const ViewmodelScript = preload("res://pest_control/revolver_viewmodel.gd")
@@ -12,6 +14,8 @@ const CentipedeManagerScript = preload("res://pest_control/centipede_manager.gd"
 const AudioFeedbackScript = preload("res://pest_control/audio_feedback.gd")
 const HudOverlayScript = preload("res://pest_control/hud_overlay.gd")
 
+var persistence: RefCounted
+var sandbox_ui: RefCounted
 var weapon_state: RefCounted
 var aim_spread: RefCounted
 var centipede_manager: Node
@@ -25,21 +29,32 @@ var _viewmodel: Node3D = null
 var _hooked_climber_id: int = 0
 
 const HOOK_ACTION: StringName = &"ioa_hook"
+const ZOOM_ACTION: StringName = &"ioa_zoom"
 
 var _lmb_consumed_by_weapon: bool = false
 var _hook_suppressed: bool = false
 var _cached_hook_events: Array[InputEvent] = []
+var _zoom_suppressed: bool = false
+var _cached_zoom_events: Array[InputEvent] = []
 
 var _kick_recover_remaining: float = 0.0
 var _kick_recover_pitch_rate: float = 0.0
 var _kick_recover_yaw_rate: float = 0.0
+
+var _last_observed_healed_ms: int = -9999
+var _last_observed_saved_ms: int = -9999
+var _last_observed_save_mtime: int = 0
+var _save_poll_accum: float = 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	name = "PestControl"
 
+	persistence = PersistenceScript.new()
+	sandbox_ui = SandboxUiScript.new()
 	weapon_state = WeaponStateScript.new()
+	weapon_state.chambers_changed.connect(_on_chambers_changed)
 	aim_spread = AimSpreadScript.new()
 
 	centipede_manager = CentipedeManagerScript.new()
@@ -52,7 +67,7 @@ func _ready() -> void:
 	add_child(hud_overlay)
 
 	get_tree().node_added.connect(_on_node_added)
-	print("[PestControl] Loaded v0.2")
+	print("[PestControl] Loaded v0.3")
 
 	_sync_player()
 	centipede_manager.sync_centipedes()
@@ -60,11 +75,19 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_restore_hook_events()
+	_restore_zoom_events()
+
+
+func _on_chambers_changed() -> void:
+	if is_instance_valid(_viewmodel):
+		_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, false)
 
 
 func _on_node_added(node: Node) -> void:
 	if node is CharacterBody3D and "minDecelerationForDamage" in node and "PlayerCamera" in node:
 		_hook_player.call_deferred(node)
+	elif sandbox_ui.is_sandbox_menu_node(node):
+		sandbox_ui.try_inject_into_sandbox_menu.call_deferred(node, persistence)
 	elif is_instance_valid(centipede_manager):
 		centipede_manager.on_node_added(node)
 
@@ -72,19 +95,15 @@ func _on_node_added(node: Node) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
-		if key_event.pressed and not key_event.echo and key_event.physical_keycode == Config.TOGGLE_EQUIP_KEY:
-			if _is_weapon_input_allowed():
-				if not weapon_state.is_equipped and _is_grapple_active():
-					return
-				var equipped: bool = weapon_state.toggle_equip()
-				if is_instance_valid(_viewmodel):
-					_viewmodel.set_equipped(equipped)
-				if equipped:
-					audio_feedback.play_equip()
-				else:
-					audio_feedback.play_holster()
-				_sync_hook_suppression(equipped)
-				get_viewport().set_input_as_handled()
+		if key_event.pressed and not key_event.echo:
+			if key_event.physical_keycode == Config.TOGGLE_EQUIP_KEY:
+				if _is_weapon_input_allowed():
+					_handle_equip_toggle()
+					get_viewport().set_input_as_handled()
+			elif key_event.physical_keycode == Config.RELOAD_KEY:
+				if weapon_state.is_equipped and _is_weapon_input_allowed():
+					_handle_reload_press()
+					get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventMouseButton:
@@ -94,8 +113,7 @@ func _input(event: InputEvent) -> void:
 				if weapon_state.is_equipped and _is_weapon_input_allowed():
 					_lmb_consumed_by_weapon = true
 					get_viewport().set_input_as_handled()
-					if weapon_state.try_fire():
-						_perform_shot()
+					_handle_lmb_press()
 			elif _lmb_consumed_by_weapon:
 				# Only consume LMB release if we consumed its matching press,
 				# preventing a stuck grapple if equipping mid-swing.
@@ -103,15 +121,112 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+func _handle_equip_toggle() -> void:
+	if not weapon_state.is_equipped and _is_grapple_active():
+		return
+
+	if weapon_state.is_equipped:
+		if weapon_state.cylinder_open:
+			weapon_state.cancel_reload_and_holster()
+			if is_instance_valid(_viewmodel):
+				_viewmodel.reset_reload_pose()
+				_viewmodel.set_equipped(false)
+		else:
+			weapon_state.set_equipped(false)
+			if is_instance_valid(_viewmodel):
+				_viewmodel.set_equipped(false)
+		audio_feedback.play_holster()
+		_sync_zoom_suppression(false)
+		_sync_hook_suppression(false)
+	else:
+		weapon_state.set_equipped(true)
+		if is_instance_valid(_viewmodel):
+			_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, true)
+			_viewmodel.set_equipped(true)
+		audio_feedback.play_equip()
+		_sync_hook_suppression(true)
+
+
+func _handle_reload_press() -> void:
+	var stress: float = aim_spread.get_smoothed_stress()
+	var res: Dictionary = weapon_state.handle_reload_press(stress)
+	var action: StringName = res.get("action", &"blocked")
+	var dur: float = float(res.get("duration", 0.25))
+	var chamber_idx: int = int(res.get("chamber_idx", -1))
+	var fumbled: bool = bool(res.get("fumbled", false))
+
+	match action:
+		&"open":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_open_cylinder(dur, chamber_idx)
+			audio_feedback.play_cylinder_open()
+			_sync_zoom_suppression(true)
+		&"bulk_eject":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_bulk_eject(dur)
+			audio_feedback.play_bulk_eject()
+		&"insert":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_insert_round(dur, chamber_idx, fumbled)
+			audio_feedback.play_round_insert()
+			if fumbled:
+				_schedule_fumble_sfx()
+		&"swap":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_swap_round(dur, chamber_idx, fumbled)
+			audio_feedback.play_round_swap()
+			if fumbled:
+				_schedule_fumble_sfx()
+		&"eject_one":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_eject_one(dur, chamber_idx)
+			audio_feedback.play_eject_one()
+			if bool(res.get("empty_pockets", false)):
+				audio_feedback.play_empty_pocket()
+		&"no_ammo":
+			audio_feedback.play_empty_pocket()
+
+
+func _schedule_fumble_sfx() -> void:
+	var timer: SceneTreeTimer = get_tree().create_timer(0.11)
+	timer.timeout.connect(func() -> void:
+		if is_instance_valid(audio_feedback) and weapon_state != null and weapon_state.cylinder_open:
+			audio_feedback.play_fumble()
+	)
+
+
+func _handle_lmb_press() -> void:
+	if weapon_state.cylinder_open:
+		var close_res: Dictionary = weapon_state.request_close(aim_spread.get_smoothed_stress())
+		if close_res.get("action", &"none") == &"close":
+			if is_instance_valid(_viewmodel):
+				_viewmodel.play_close_cylinder(float(close_res.get("duration", Config.RELOAD_CLOSE_DURATION)), int(close_res.get("chamber_idx", 0)))
+			audio_feedback.play_cylinder_close()
+		return
+
+	var fire_result: StringName = weapon_state.try_fire()
+	if fire_result == &"fired":
+		_perform_shot()
+	elif fire_result == &"dry_fire":
+		if is_instance_valid(_viewmodel):
+			_viewmodel.play_dry_fire(weapon_state.cylinder_index)
+		audio_feedback.play_dry_fire()
+
+
 func _process(delta: float) -> void:
 	_sync_player()
+
+	var in_sandbox: bool = _is_in_sandbox_mode()
+	var in_custom: bool = _is_in_custom_difficulty()
+	weapon_state.infinite_reserve = persistence.get_effective_infinite_ammo(in_sandbox, in_custom)
 
 	var input_allowed: bool = _is_weapon_input_allowed()
 
 	if is_instance_valid(_climber) and _is_weapon_locked_by_game():
-		if weapon_state.is_equipped or (is_instance_valid(_viewmodel) and _viewmodel.visible):
-			weapon_state.set_equipped(false)
+		if weapon_state.is_equipped or weapon_state.cylinder_open or (is_instance_valid(_viewmodel) and _viewmodel.visible):
+			weapon_state.cancel_reload_and_holster()
 			if is_instance_valid(_viewmodel):
+				_viewmodel.reset_reload_pose()
 				_viewmodel.set_equipped(false, true)
 			_lmb_consumed_by_weapon = false
 		if is_instance_valid(hud_overlay):
@@ -131,10 +246,15 @@ func _process(delta: float) -> void:
 		_update_camera_kick_recovery(delta)
 		if is_instance_valid(_climber) and is_instance_valid(_camera):
 			aim_spread.update(delta, _read_climber_stress(), vel, grounded, _camera.fov)
+			_poll_ember_pickup(in_sandbox, in_custom)
+			_poll_checkpoint_save(delta)
+	else:
+		# Defer so we append after HUD._process() overwrites SandboxSettings.text.
+		sandbox_ui.update_paused_sandbox_hud.call_deferred(_climber, persistence, in_sandbox, in_custom)
 
 	if is_instance_valid(_viewmodel) and is_instance_valid(_climber):
 		var is_zoomed: bool = false
-		if is_instance_valid(_player_camera) and "is_zoomed_in" in _player_camera:
+		if not weapon_state.cylinder_open and is_instance_valid(_player_camera) and "is_zoomed_in" in _player_camera:
 			is_zoomed = bool(_player_camera.get("is_zoomed_in"))
 		_viewmodel.update_motion(
 			delta if not get_tree().paused else 0.0,
@@ -145,33 +265,97 @@ func _process(delta: float) -> void:
 		)
 
 	if is_instance_valid(hud_overlay):
+		var dt: float = delta if not get_tree().paused else 0.0
 		if not input_allowed:
 			hud_overlay.set_reticle_visible(false)
 		elif is_instance_valid(_camera):
 			var draw_progress: float = float(_viewmodel.get_draw_progress()) if is_instance_valid(_viewmodel) else (1.0 if weapon_state.is_equipped else 0.0)
-			var target_opacity: float = clampf(
+			var target_opacity: float = 0.0 if weapon_state.cylinder_open else clampf(
 				(draw_progress - Config.CROSSHAIR_DRAW_FADE_START) / maxf(0.01, Config.CROSSHAIR_DRAW_FADE_END - Config.CROSSHAIR_DRAW_FADE_START),
 				0.0,
 				1.0
 			)
-			if target_opacity > 0.0 or hud_overlay.visible:
-				var vp_size: Vector2 = get_viewport().get_visible_rect().size
-				var radius_px: float = aim_spread.compute_radius_px(_camera, vp_size)
-				hud_overlay.update_reticle(
-					delta if not get_tree().paused else 0.0,
-					radius_px,
-					aim_spread.get_smoothed_stress(),
-					aim_spread.get_zoom_factor(),
-					vp_size,
-					target_opacity
-				)
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			var radius_px: float = aim_spread.compute_radius_px(_camera, vp_size)
+			hud_overlay.update_reticle(
+				dt,
+				radius_px,
+				aim_spread.get_smoothed_stress(),
+				aim_spread.get_zoom_factor(),
+				vp_size,
+				target_opacity
+			)
+
+		hud_overlay.update_ammo_hud(
+			dt,
+			input_allowed and weapon_state.is_equipped,
+			weapon_state.cylinder_open,
+			weapon_state.chambers,
+			weapon_state.cylinder_index,
+			weapon_state.reserve_ammo,
+			weapon_state.infinite_reserve
+		)
+		hud_overlay.update_pickup_cue(dt)
 
 	_sync_hook_suppression(weapon_state.is_equipped and input_allowed)
+	_sync_zoom_suppression(weapon_state.is_equipped and weapon_state.cylinder_open and input_allowed)
 
 
 func _physics_process(_delta: float) -> void:
 	if is_instance_valid(centipede_manager):
 		centipede_manager.sync_centipedes()
+
+
+func _poll_ember_pickup(in_sandbox: bool, in_custom: bool) -> void:
+	var healed_ms: int = _read_hud_int("last_healed_ms", -9999)
+	if healed_ms > 0 and healed_ms > _last_observed_healed_ms:
+		_last_observed_healed_ms = healed_ms
+		var grant: int = persistence.get_effective_ammo_per_ember(in_sandbox, in_custom)
+		if grant > 0 and not weapon_state.infinite_reserve:
+			weapon_state.add_ammo(grant)
+			if is_instance_valid(audio_feedback):
+				audio_feedback.play_ammo_pickup()
+			if is_instance_valid(hud_overlay):
+				hud_overlay.show_ammo_pickup(grant)
+
+
+func _poll_checkpoint_save(delta: float) -> void:
+	if not _is_in_normal_campaign():
+		return
+	if not (_climber is Node3D):
+		return
+
+	var should_save: bool = false
+	var saved_ms: int = _read_hud_int("last_saved_ms", -9999)
+	if saved_ms > 0 and saved_ms > _last_observed_saved_ms:
+		_last_observed_saved_ms = saved_ms
+		should_save = true
+
+	_save_poll_accum += delta
+	if _save_poll_accum >= 0.20 or should_save:
+		_save_poll_accum = 0.0
+		var current_mtime: int = persistence.get_vanilla_save_mtime()
+		if current_mtime > 0 and current_mtime != _last_observed_save_mtime:
+			_last_observed_save_mtime = current_mtime
+			should_save = true
+
+	if should_save:
+		persistence.save_checkpoint_snapshot(
+			weapon_state.get_chambers_copy(),
+			weapon_state.cylinder_index,
+			weapon_state.reserve_ammo,
+			_climber.global_position
+		)
+		_last_observed_save_mtime = persistence.get_vanilla_save_mtime()
+
+
+func _read_hud_int(prop_name: String, default_val: int) -> int:
+	if not is_instance_valid(_climber) or not ("hud" in _climber):
+		return default_val
+	var hud: Variant = _climber.get("hud")
+	if hud == null or not is_instance_valid(hud) or not (prop_name in hud):
+		return default_val
+	return int(hud.get(prop_name))
 
 
 func _perform_shot() -> void:
@@ -182,7 +366,7 @@ func _perform_shot() -> void:
 	aim_spread.on_shot_fired()
 
 	if is_instance_valid(_viewmodel):
-		_viewmodel.play_fire()
+		_viewmodel.play_fire(weapon_state.cylinder_index)
 	if is_instance_valid(audio_feedback):
 		audio_feedback.play_fire()
 
@@ -195,7 +379,9 @@ func _perform_shot() -> void:
 	if bool(hit.get("hit", false)):
 		var result: Dictionary = centipede_manager.apply_hit(hit)
 		if is_instance_valid(audio_feedback):
-			if bool(result.get("is_headshot", false)):
+			if bool(result.get("is_nonlethal_headshot", false)):
+				audio_feedback.play_headshot_nonlethal()
+			elif bool(result.get("is_headshot", false)):
 				audio_feedback.play_headshot_hit()
 			else:
 				audio_feedback.play_body_hit()
@@ -279,6 +465,25 @@ func _hook_player(node: Node) -> void:
 	_climber = node
 	_hooked_climber_id = instance_id
 
+	var in_sandbox: bool = _is_in_sandbox_mode()
+	var in_custom: bool = _is_in_custom_difficulty()
+	weapon_state.infinite_reserve = persistence.get_effective_infinite_ammo(in_sandbox, in_custom)
+
+	# Restore Kiln checkpoint snapshot strictly in Normal Campaign.
+	if _is_in_normal_campaign():
+		var snap: Dictionary = persistence.try_load_checkpoint_snapshot()
+		if not snap.is_empty():
+			weapon_state.apply_snapshot(snap["chambers"], snap["cylinder_index"], snap["reserve_ammo"])
+		else:
+			weapon_state.reset_fresh()
+	else:
+		weapon_state.reset_fresh()
+
+	_last_observed_healed_ms = _read_hud_int("last_healed_ms", -9999)
+	_last_observed_saved_ms = _read_hud_int("last_saved_ms", -9999)
+	_last_observed_save_mtime = persistence.get_vanilla_save_mtime()
+	_save_poll_accum = 0.0
+
 	var cam_node: Variant = node.get("Camera")
 	if cam_node is Camera3D and is_instance_valid(cam_node):
 		_camera = cam_node
@@ -301,11 +506,13 @@ func _attach_viewmodel() -> void:
 		_viewmodel.queue_free()
 	_viewmodel = ViewmodelScript.new()
 	_camera.add_child(_viewmodel)
+	_viewmodel.sync_chambers(weapon_state.chambers, weapon_state.cylinder_index, true)
 	_viewmodel.set_equipped(weapon_state.is_equipped, true)
 
 
 func _clear_player_state() -> void:
 	_restore_hook_events()
+	_restore_zoom_events()
 	if is_instance_valid(_viewmodel):
 		_viewmodel.queue_free()
 	_viewmodel = null
@@ -315,11 +522,35 @@ func _clear_player_state() -> void:
 	_hooked_climber_id = 0
 	_lmb_consumed_by_weapon = false
 	_kick_recover_remaining = 0.0
-	weapon_state.reset()
+	_last_observed_healed_ms = -9999
+	_last_observed_saved_ms = -9999
+	_last_observed_save_mtime = 0
+	_save_poll_accum = 0.0
+	weapon_state.reset_fresh()
 	aim_spread.reset()
 	if is_instance_valid(hud_overlay):
-		hud_overlay.set_reticle_visible(false)
-		hud_overlay.reset_reticle()
+		hud_overlay.reset_all()
+
+
+func _is_in_sandbox_mode() -> bool:
+	var game: Node = get_node_or_null("/root/Game")
+	if game != null and game.has_method("is_in_sandbox_mode"):
+		return bool(game.call("is_in_sandbox_mode"))
+	return false
+
+
+func _is_in_custom_difficulty() -> bool:
+	var game: Node = get_node_or_null("/root/Game")
+	if game != null and game.has_method("is_in_custom_difficulty_mode"):
+		return bool(game.call("is_in_custom_difficulty_mode"))
+	return false
+
+
+func _is_in_normal_campaign() -> bool:
+	var game: Node = get_node_or_null("/root/Game")
+	if game != null and game.has_method("is_in_normal_campaign"):
+		return bool(game.call("is_in_normal_campaign"))
+	return false
 
 
 func _read_climber_stress() -> float:
@@ -537,3 +768,36 @@ func _sync_hook_suppression(should_suppress: bool) -> void:
 		_suppress_hook_events()
 	else:
 		_restore_hook_events()
+
+
+func _suppress_zoom_events() -> void:
+	if _zoom_suppressed or not InputMap.has_action(ZOOM_ACTION):
+		return
+	var current_events: Array[InputEvent] = InputMap.action_get_events(ZOOM_ACTION)
+	var cached: Array[InputEvent] = []
+	for ev in current_events:
+		if ev != null:
+			cached.append(ev)
+	if cached.is_empty():
+		return
+	_cached_zoom_events = cached
+	InputMap.action_erase_events(ZOOM_ACTION)
+	_zoom_suppressed = true
+
+
+func _restore_zoom_events() -> void:
+	if not _zoom_suppressed:
+		return
+	if InputMap.has_action(ZOOM_ACTION):
+		for ev in _cached_zoom_events:
+			if ev != null and not InputMap.action_has_event(ZOOM_ACTION, ev):
+				InputMap.action_add_event(ZOOM_ACTION, ev)
+	_cached_zoom_events.clear()
+	_zoom_suppressed = false
+
+
+func _sync_zoom_suppression(should_suppress: bool) -> void:
+	if should_suppress:
+		_suppress_zoom_events()
+	else:
+		_restore_zoom_events()
